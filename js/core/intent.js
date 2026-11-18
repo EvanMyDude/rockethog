@@ -23,11 +23,14 @@ export const NO_INTENT = Object.freeze({ throttle: 0, steer: 0, boost: false, ho
 export function keyCommand(e) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return null;
   switch (e.code) {
+    case 'Enter': case 'NumpadEnter': return 'start';
     case 'KeyR': return 'restart';
+    case 'KeyT': return 'title';
     case 'Escape': case 'KeyP': return 'pause';
     case 'KeyM': return 'mute';
-    case 'KeyB': return 'blast';          // dev: set off a blast beside the buggy
-    case 'KeyV': return 'variant';        // dev: switch the W / S air-control variant
+    case 'KeyH': return 'horn';
+    case 'KeyB': return 'blast';          // dev only: set off a blast beside the buggy
+    case 'KeyV': return 'variant';        // dev only: switch the W / S air-control variant
     default: return null;
   }
 }
@@ -35,5 +38,5 @@ export function keyCommand(e) {
 // Keys the page must not also act on (scrolling, for one).
 export const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyR', 'KeyP', 'KeyM', 'KeyB', 'KeyV',
+  'Space', 'ShiftLeft', 'ShiftRight', 'KeyH', 'KeyR', 'KeyP', 'KeyM', 'KeyB', 'KeyV', 'KeyT', 'Enter',
 ]);

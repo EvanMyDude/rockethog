@@ -13,6 +13,7 @@ export function createBuggy(tuning) {
   const tyre = new THREE.MeshStandardMaterial({ color: 0x1c1d22, roughness: 0.95, flatShading: true });
   const lamp = new THREE.MeshStandardMaterial({ color: 0xfff6d0, emissive: 0xffe9a0, emissiveIntensity: 1.5 });
   const flagMat = new THREE.MeshStandardMaterial({ color: 0xe8553f, side: THREE.DoubleSide, roughness: 0.8 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5, metalness: 0.2, flatShading: true });
 
   const body = new THREE.Group();
   group.add(body);
@@ -62,6 +63,27 @@ export function createBuggy(tuning) {
   add(tube(0.02, 1.9), dark, 0, 0.95, 0, whip);
   const flag = add(new THREE.PlaneGeometry(0.42, 0.26), flagMat, -0.23, 1.72, 0, whip);
   flag.castShadow = false;
+  // Other things that can sit on top of the antenna, unlocked by eggs.
+  const toppers = { flag };
+  const duck = new THREE.Group();
+  duck.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8).scale(1.25, 0.9, 1), new THREE.MeshStandardMaterial({ color: 0xffe14a, roughness: 0.5 })));
+  const duckHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), duck.children[0].material);
+  duckHead.position.set(0.17, 0.2, 0);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8).rotateZ(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xff8a2a }));
+  beak.position.set(0.33, 0.19, 0);
+  duck.add(duckHead, beak);
+  toppers.duck = duck;
+  toppers.star = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), new THREE.MeshStandardMaterial({ color: 0xfff2a8, emissive: 0xffd95e, emissiveIntensity: 1.6 }));
+  const planet = new THREE.Group();
+  planet.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshStandardMaterial({ color: 0x6fb6ff, roughness: 0.6 })),
+    new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 6, 24).rotateX(1.2), new THREE.MeshStandardMaterial({ color: 0xffd9a0 })));
+  toppers.planet = planet;
+  for (const [name, t] of Object.entries(toppers)) {
+    if (name === 'flag') continue;
+    t.position.set(0, 1.95, 0);
+    t.visible = false;
+    whip.add(t);
+  }
 
   // Wheels: a tyre, a hub and tread blocks so the spin is visible.
   const wheels = [];
@@ -73,7 +95,7 @@ export function createBuggy(tuning) {
     const spin = new THREE.Group();
     steer.add(spin);
     add(tyreGeo, tyre, 0, 0, 0, spin);
-    add(hubGeo, paint, 0, 0, 0, spin).castShadow = false;
+    add(hubGeo, hubMat, 0, 0, 0, spin).castShadow = false;
     for (let n = 0; n < 10; n++) {
       const a = (n / 10) * Math.PI * 2;
       const lug = add(lugGeo, tyre, Math.cos(a) * c.wheelRadius, Math.sin(a) * c.wheelRadius, 0, spin);
@@ -102,5 +124,16 @@ export function createBuggy(tuning) {
     whip.rotation.z = 0.12 + sway * 0.45 + Math.sin(time * 9) * 0.03 * (0.3 + sway);
   }
 
-  return { group, update };
+  // look = { paint: { color, metal }, wheels: colour, topper: name, trail: colour }; anything missing is the default.
+  function setLook(look = {}) {
+    paint.color.setHex(look.paint?.color ?? 0xf2b632);
+    paint.metalness = look.paint?.metal ?? 0.1;
+    paint.roughness = look.paint?.metal > 0.5 ? 0.25 : 0.55;
+    hubMat.color.setHex(look.wheels ?? 0xf2b632);
+    hubMat.metalness = look.wheels ? 0.8 : 0.2;
+    for (const [name, t] of Object.entries(toppers)) t.visible = name === (look.topper ?? 'flag');
+    for (const f of flames) f.material.color.setHex(look.trail ?? 0x7fd4ff);
+  }
+
+  return { group, update, setLook };
 }

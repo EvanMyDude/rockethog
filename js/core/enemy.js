@@ -58,12 +58,12 @@ export function stepGunner(g, ctx, dt) {
     if (!shot || !ctx.director.canStart(ctx.now + shot.lead)) { g.timer = ENGAGE.retry; return out; }
     g.claim = ctx.director.claim(ctx.now + shot.lead);
     g.phase = 'aim'; g.timer = ctx.d.telegraph; g.shot = shot;
-    out.push({ type: 'telegraph', id: g.id, point: shot.target, normal: shot.normal, eta: shot.lead, from: g.muzzle });
+    out.push({ type: 'telegraph', id: g.id, claim: g.claim, point: shot.target, normal: shot.normal, eta: shot.lead, from: g.muzzle });
   } else if (g.phase === 'aim') {
     if (ahead < 0 || ctx.quiet) {                      // passed, or the buggy is in no state to be shot at
       ctx.director.release(g.claim);
       g.phase = 'reload'; g.timer = ctx.d.fireInterval * 0.5; g.shot = null;
-      out.push({ type: 'cancel', id: g.id });
+      out.push({ type: 'cancel', id: g.id, claim: g.claim });
     } else if (g.timer <= 0) {
       out.push({ type: 'fire', id: g.id, claim: g.claim, from: g.muzzle, target: g.shot.target, normal: g.shot.normal, flight: g.shot.flight, sAim: g.shot.sAim });
       g.phase = 'reload'; g.timer = ctx.d.fireInterval * (0.8 + 0.4 * ctx.rand()); g.shot = null;

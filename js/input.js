@@ -3,13 +3,15 @@
 
 import { intentFrom, keyCommand, GAME_KEYS } from './core/intent.js';
 
-export function createInput({ onCommand, onBlur }) {
+// onKey(code) hears every key press; onCommand(name) hears the one-off commands.
+export function createInput({ onCommand, onBlur, onKey }) {
   const held = new Set();
 
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (GAME_KEYS.has(e.code)) e.preventDefault();        // no page scrolling on Space or the arrows
     held.add(e.code);
+    onKey?.(e.code);
     const command = keyCommand(e);
     if (command) onCommand(command);
   });

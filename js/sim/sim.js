@@ -9,11 +9,11 @@ import { predictLanding } from '../core/flight.js';
 import { newBoost, stepBoost, unlockBoost, creditBoost, canBoost } from '../core/boost.js';
 import { difficultyAt } from '../core/difficulty.js';
 import { tierAt, tierIndexAt } from '../core/tiers.js';
-import { gunnersForChunk } from '../core/spawn.js';
+import { gunnersForChunk, eggsForChunk, EGG } from '../core/spawn.js';
 import { newGunner, stepGunner } from '../core/enemy.js';
 import { newRocket, stepRocket } from '../core/rockets.js';
 import { mulberry32, deriveSeed } from '../core/rng.js';
-import { addScaled, sub, len, dist, normalize, clamp, qFromBasis, finite3 } from '../core/vec.js';
+import { addScaled, sub, len, dist, dot, normalize, clamp, qFromBasis, finite3 } from '../core/vec.js';
 import { createWorld, addChunk, removeChunk, castTrack } from './world.js';
 import { createVehicle } from './vehicle.js';
 
@@ -44,15 +44,16 @@ export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hoo
     gravity: tuning.gravity,
     blasts: [], stuckFor: 0, movedAt: null, graceUntil: 0,
     gunners: new Map(),              // chunk index -> gunners standing beside it
+    eggs: new Map(),                 // chunk index -> eggs still waiting there
     rockets: [], nextRocket: 1,
     scheduled: new Map(),            // claim key -> the time that shot will land
     nextClaim: 1,
     aimRand: mulberry32(deriveSeed(track.seed ?? 0, 'aim')),
     tier: 0,
-    options: { freeBoost: false, pitchKeys: false, gunners: endless, ...options },
+    options: { freeBoost: false, pitchKeys: false, gunners: endless, eggs: endless, ...options },
     boost: newBoost(track.gateS === 0),
     counters: {
-      blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0, nearMisses: 0,
+      blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0, nearMisses: 0, eggs: 0,
       rocketsFired: 0, hits: 0,
       fullAirBlasts: 0, noFireShots: 0, behindShots: 0, earlyShots: 0,     // fairness: all must stay at zero
     },
@@ -93,8 +94,9 @@ function syncChunks(sim, maxBuilds) {
       const stand = gunnersForChunk(track, k, sim.seed, tuning, sim.difficulty ?? difficultyAt);
       sim.gunners.set(k, stand.map((g) => newGunner(g, sim.aimRand() * 1.5)));
     }
+    if (sim.options.eggs) sim.eggs.set(k, eggsForChunk(track, k, sim.seed, tuning, sim.difficulty ?? difficultyAt));
     built++;
-    sim.hooks.chunkAdded?.(chunk, sim.gunners.get(k) ?? []);
+    sim.hooks.chunkAdded?.(chunk, sim.gunners.get(k) ?? [], sim.eggs.get(k) ?? []);
   }
   for (const [k, entry] of chunks) {
     if (k >= first) continue;
@@ -102,6 +104,7 @@ function syncChunks(sim, maxBuilds) {
     chunks.delete(k);
     for (const g of sim.gunners.get(k) ?? []) if (g.phase === 'aim') sim.scheduled.delete(g.claim);
     sim.gunners.delete(k);
+    sim.eggs.delete(k);
     sim.hooks.chunkRemoved?.(entry.chunk);
   }
 }
@@ -193,7 +196,7 @@ function stepGunners(sim, events, d, dt) {
     if (!end) continue;
     sim.rockets.splice(i, 1);
     sim.scheduled.delete(r.claim);
-    events.push({ type: 'rocketEnd', rocket: r.id, gunner: r.gunnerId, reason: end.reason, p: end.point });
+    events.push({ type: 'rocketEnd', rocket: r.id, gunner: r.gunnerId, claim: r.claim, reason: end.reason, p: end.point });
     if (end.reason !== 'spent') sim.blasts.push({ p: end.point, rocket: r.id });
   }
 }
@@ -246,6 +249,7 @@ export function stepSim(sim, intent) {
   sim.time = sim.tick * dt;
 
   // 6. Read back.
+  const before = sim.car.com;
   refresh(sim);
   const car = sim.car;
   if (!finite3(car.p) || !finite3(car.v)) {
@@ -262,6 +266,17 @@ export function stepSim(sim, intent) {
     if (sim.tick % 2 === 0 || !sim.landing) sim.landing = predictLanding(car.com, car.v, sim.gravity, castSegment(sim));
   } else {
     sim.landing = null;
+  }
+
+  // Eggs: collected when the buggy's path this step passes within reach.
+  for (const [k, list] of sim.eggs) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (segmentDistance(list[i].p, before, car.com) > EGG.reach) continue;
+      const [egg] = list.splice(i, 1);
+      sim.counters.eggs++;
+      sim.boost = creditBoost(sim.boost, tuning.boost.egg);
+      events.push({ type: 'pickup', id: egg.id, chunk: k, tier: egg.tier, p: egg.p });
+    }
   }
 
   // Boost: the gate unlocks it; pads refill it; using it drains it.
@@ -309,6 +324,14 @@ export function stepSim(sim, intent) {
   return events;
 }
 
+// Distance from point p to the segment a-b.
+function segmentDistance(p, a, b) {
+  const ab = sub(b, a), ap = sub(p, a);
+  const l2 = dot(ab, ab);
+  const t = l2 > 1e-12 ? clamp(dot(ap, ab) / l2, 0, 1) : 0;
+  return dist(p, addScaled(a, ab, t));
+}
+
 // Height is the height of the track at the furthest point reached, so being blasted upward never counts.
 export const heightReached = (sim) => frameAt(sim.track.frames, sim.sMax, sim.track.ds).p.y;
 
@@ -338,6 +361,7 @@ export function disposeSim(sim) {
   sim.vehicle.dispose();
   sim.chunks.clear();
   sim.gunners.clear();
+  sim.eggs.clear();
   sim.rockets.length = 0;
   sim.scheduled.clear();
   sim.world.free();

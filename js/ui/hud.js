@@ -1,27 +1,88 @@
-// The on-screen readouts and messages. Plain HTML over the canvas.
+// The on-screen readouts, messages and screens. Plain HTML over the canvas.
 
 const $ = (id) => document.getElementById(id);
+const ARROWS = 6;
 
 export function createHud() {
-  const el = { hud: $('hud'), keys: $('keys'), banner: $('banner'), boot: $('boot'), height: $('height'), speed: $('speed'), mode: $('mode') };
-  let lastHeight = null, lastSpeed = null, lastBanner = null;
+  const el = {};
+  for (const id of ['hud', 'tier', 'boost', 'boostFill', 'arrows', 'banner', 'hint', 'title', 'results', 'boot',
+    'height', 'best', 'speed', 'eggs', 'titleBest', 'titleEggs', 'resultHead', 'resultHeight', 'resultBest', 'resultStats',
+    'resultUnlocks', 'resultSeed']) el[id] = $(id);
+  const arrows = [];
+  for (let i = 0; i < ARROWS; i++) {
+    const a = document.createElement('div');
+    a.className = 'arrow';
+    a.hidden = true;
+    el.arrows.appendChild(a);
+    arrows.push(a);
+  }
+  const last = {};
+  const text = (key, value) => { if (last[key] !== value) { last[key] = value; el[key].textContent = value; } };
+  let bannerUntil = 0, hintUntil = 0;
 
   return {
-    ready() { el.boot.hidden = true; el.hud.hidden = false; el.keys.hidden = false; },
+    ready() { el.boot.hidden = true; },
     bootError(message) { el.boot.classList.add('error'); el.boot.textContent = message; },
-    set({ height, speed }) {
-      const h = Math.max(0, Math.round(height)), s = Math.round(Math.abs(speed) * 3.6);
-      if (h !== lastHeight) { el.height.textContent = String(h); lastHeight = h; }
-      if (s !== lastSpeed) { el.speed.textContent = String(s); lastSpeed = s; }
+
+    // phase: 'title' | 'playing' | 'paused' | 'dead'
+    show(phase) {
+      el.title.hidden = phase !== 'title';
+      el.results.hidden = phase !== 'dead';
+      const play = phase === 'playing' || phase === 'paused';
+      el.hud.hidden = !play;
+      el.tier.hidden = !play;
+      if (!play) { el.boost.hidden = true; for (const a of arrows) a.hidden = true; el.hint.hidden = true; }
     },
-    mode(pitchKeys) { el.mode.textContent = pitchKeys ? 'pitch' : 'drift'; },
-    banner(text, warn = false) {
-      const key = text ? `${warn}:${text}` : null;
-      if (key === lastBanner) return;
-      lastBanner = key;
-      el.banner.hidden = !text;
-      el.banner.textContent = text ?? '';
-      el.banner.classList.toggle('warn', warn);
+    title({ best, eggs }) { text('titleBest', String(Math.round(best))); text('titleEggs', String(eggs)); },
+    results({ height, best, isBest, tier, hits, nearMisses, eggs, unlocks, seed }) {
+      el.resultHead.textContent = isBest ? 'New best!' : 'You fell';
+      el.resultHeight.textContent = String(Math.round(height));
+      el.resultBest.textContent = isBest ? `Reached ${tier}` : `Best ${Math.round(best)} m  ·  reached ${tier}`;
+      el.resultStats.textContent = `Blasted ${hits} time${hits === 1 ? '' : 's'}  ·  ${nearMisses} near miss${nearMisses === 1 ? '' : 'es'}  ·  ${eggs} egg${eggs === 1 ? '' : 's'}`;
+      el.resultUnlocks.textContent = unlocks.length ? `Unlocked: ${unlocks.join(', ')}` : '';
+      el.resultSeed.textContent = `seed ${seed}`;
     },
+
+    set({ height, best, speed, eggs, tier }) {
+      text('height', String(Math.max(0, Math.round(height))));
+      text('best', String(Math.round(best)));
+      text('speed', String(Math.round(Math.abs(speed) * 3.6)));
+      text('eggs', String(eggs));
+      text('tier', tier);
+    },
+    // boost = { unlocked, level }; prompt makes the bar pulse until boost is first used.
+    boost(boost, prompt) {
+      el.boost.hidden = !boost.unlocked;
+      if (!boost.unlocked) return;
+      const w = Math.round(boost.level * 100);
+      if (last.boostW !== w) { last.boostW = w; el.boostFill.style.transform = `scaleX(${boost.level})`; }
+      el.boost.classList.toggle('prompt', prompt);
+      el.boost.classList.toggle('empty', boost.level <= 0.01);
+    },
+    // list of { x, y, angle } in CSS pixels and radians, for rockets that are off the screen.
+    arrows(list) {
+      for (let i = 0; i < ARROWS; i++) {
+        const a = arrows[i], it = list[i];
+        a.hidden = !it;
+        if (it) a.style.transform = `translate(${it.x}px, ${it.y}px) rotate(${it.angle}rad)`;
+      }
+    },
+    banner(textValue, kind = '', seconds = 2.5, now = performance.now()) {
+      el.banner.hidden = false;
+      el.banner.textContent = textValue;
+      el.banner.className = kind;
+      bannerUntil = seconds === Infinity ? Infinity : now + seconds * 1000;
+    },
+    clearBanner() { bannerUntil = 0; el.banner.hidden = true; },
+    hint(html, seconds = 4, now = performance.now()) {
+      el.hint.hidden = false;
+      el.hint.innerHTML = html;
+      hintUntil = now + seconds * 1000;
+    },
+    tick(now = performance.now()) {
+      if (!el.banner.hidden && now > bannerUntil) el.banner.hidden = true;
+      if (!el.hint.hidden && now > hintUntil) el.hint.hidden = true;
+    },
+    get garageEl() { return $('garage'); },
   };
 }

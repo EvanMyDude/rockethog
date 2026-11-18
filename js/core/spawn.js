@@ -6,6 +6,7 @@ import { mulberry32, deriveSeed } from './rng.js';
 import { frameAt } from './track.js';
 import { addScaled, flat, UP } from './vec.js';
 import { RULES } from './generator.js';
+import { tierIndexAt } from './tiers.js';
 
 export const SPAWN = Object.freeze({
   quietStart: RULES.intro + 60,     // no gunner before this distance
@@ -51,3 +52,34 @@ function clear(track, p, s) {
   }
   return true;
 }
+
+// Eggs: glowing pickups on risky spots that still have a way back. Either at
+// the very edge of the deck, or hanging in the arc of a jump.
+// Returns [{ id, s, p, tier }] for chunk k.
+export function eggsForChunk(track, k, seed, tuning, difficulty) {
+  const { frames, ds } = track;
+  const chunkLength = tuning.track.chunkFrames * ds;
+  const s0 = k * chunkLength;
+  const rand = mulberry32(deriveSeed(seed, `eggs:${k}`));
+  const here = frameAt(frames, s0, ds);
+  const roll = rand(), where = rand(), side = rand() < 0.5 ? -1 : 1;
+  if (s0 < 120 || roll > difficulty(here.p.y).eggChance) return [];
+  const i0 = Math.round(s0 / ds), i1 = Math.min(frames.length - 1, i0 + tuning.track.chunkFrames);
+  // A jump in this chunk? Hang the egg over the middle of the gap.
+  let a = -1, b = -1;
+  for (let i = i0; i <= i1; i++) if (frames[i].gap) { if (a < 0) a = i; b = i; }
+  let p, s;
+  if (a >= 0) {
+    const mid = frames[(a + b) >> 1];
+    s = mid.s;
+    p = addScaled(mid.p, UP, EGG.overGap);
+  } else {
+    const f = frames[Math.min(i1, i0 + 4 + Math.floor(where * (tuning.track.chunkFrames - 8)))];
+    s = f.s;
+    p = addScaled(addScaled(f.p, f.right, side * (f.width / 2 - EGG.fromEdge)), f.up, EGG.aboveDeck);
+  }
+  return [{ id: `egg:${k}`, s, p, tier: tierIndexAt(p.y) }];
+}
+
+export const EGG = Object.freeze({ fromEdge: 0.7, aboveDeck: 1.1, overGap: 2.2, reach: 2.5 });
+
