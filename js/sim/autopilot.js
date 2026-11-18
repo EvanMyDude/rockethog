@@ -38,5 +38,7 @@ export function autopilot(sim, options = {}) {
   for (let d = 0; d <= 12 + speed * 1.4; d += 2) curve = Math.max(curve, Math.abs(frameAt(track.frames, near.s + d, track.ds).curve));
   const safe = Math.min(options.maxSpeed ?? Infinity, curve > 1e-4 ? Math.sqrt(LATERAL_GRIP / curve) : Infinity);
   const throttle = speed < safe - 0.5 ? 1 : speed > safe + 1.5 ? -1 : 0;
-  return { throttle, steer, boost: false, horn: false };
+  // Boost where the track is marked as needing it (the hill, boost jumps), unless told not to.
+  const boost = options.boost !== false && near.frame.boostZone && sim.boost.unlocked && sim.boost.level > 0;
+  return { throttle, steer, boost, horn: false };
 }

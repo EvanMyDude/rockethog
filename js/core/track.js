@@ -9,7 +9,7 @@
 
 import { addScaled, sub, dot, cross, normalize, lerp, smooth, clamp } from './vec.js';
 
-// piece = { len, curve?, grade?, bank?, width?, rail?, gap?, pad?, noFire?, tag? }
+// piece = { len, curve?, grade?, bank?, width?, rail?, gap?, pad?, noFire?, boostZone?, boostPad?, tag? }
 //   curve  1 / radius, positive turns right            (default 0)
 //   grade  rise per metre travelled                    (default: keep)
 //   bank   lean in radians, positive lowers the right  (default: from curve)
@@ -44,7 +44,8 @@ export function createTrackBuilder(tuning, start = {}) {
     return {
       i: frames.length, s: frames.length * ds, p: { ...state.p }, fwd, right, up,
       width: state.width, curve: state.curve, grade: state.grade, bank: state.bank,
-      gap: !!flags.gap, rail: !!flags.rail, pad: !!flags.pad, noFire: !!flags.noFire, piece: pieceIndex,
+      gap: !!flags.gap, rail: !!flags.rail, pad: !!flags.pad, noFire: !!flags.noFire,
+      boostZone: !!flags.boostZone, boostPad: !!flags.boostPad, piece: pieceIndex,
     };
   }
 
@@ -77,7 +78,15 @@ export function createTrackBuilder(tuning, start = {}) {
     return frames.length;
   }
 
-  return { frames, pieces, state, push, ds, get length() { return (frames.length - 1) * ds; } };
+  // A mark remembers where the track ended; rollback removes everything pushed since.
+  const mark = () => ({ frames: frames.length, pieces: pieces.length, state: { ...state, p: { ...state.p } } });
+  function rollback(m) {
+    frames.length = m.frames;
+    pieces.length = m.pieces;
+    Object.assign(state, m.state, { p: { ...m.state.p } });
+  }
+
+  return { frames, pieces, state, push, mark, rollback, ds, get length() { return Math.max(0, frames.length - 1) * ds; } };
 }
 
 // A frame-like value at any distance s, blended between its two neighbours.
@@ -93,6 +102,7 @@ export function frameAt(frames, s, ds) {
     width: lerp(a.width, b.width, t), curve: lerp(a.curve, b.curve, t), grade: lerp(a.grade, b.grade, t),
     bank: lerp(a.bank, b.bank, t), piece: a.piece,
     gap: a.gap || b.gap, rail: a.rail && b.rail, pad: a.pad, noFire: a.noFire || b.noFire,
+    boostZone: a.boostZone, boostPad: a.boostPad,
   };
 }
 

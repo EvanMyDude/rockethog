@@ -6,6 +6,7 @@ import { buildChunk, chunkIndexAt } from '../core/chunks.js';
 import { frameAt, nearestOnTrack } from '../core/track.js';
 import { blastDeltaV } from '../core/blast.js';
 import { predictLanding } from '../core/flight.js';
+import { newBoost, stepBoost, unlockBoost, canBoost } from '../core/boost.js';
 import { addScaled, sub, len, normalize, qFromBasis, finite3 } from '../core/vec.js';
 import { createWorld, addChunk, removeChunk, castTrack } from './world.js';
 import { createVehicle } from './vehicle.js';
@@ -17,17 +18,20 @@ export function poseOnTrack(track, s, lift = RIDE_HEIGHT) {
   return { p: addScaled(f.p, f.up, lift), q: qFromBasis(f.fwd, f.up, f.right), frame: f };
 }
 
-// track = { frames, ds } (a track builder is fine)
-export function createSim({ RAPIER, track, tuning, startS = 6, options = {} }) {
+// track = { frames, ds, ensure? }: a track builder or an endless track.
+// hooks = { chunkAdded(chunk), chunkRemoved(chunk) } let the renderer follow the colliders.
+export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hooks = {} }) {
   const world = createWorld(RAPIER, tuning);
   const sim = {
-    RAPIER, tuning, track, world,
+    RAPIER, tuning, track, world, hooks,
     chunks: new Map(),
     tick: 0, state: 'playing',
     sCur: startS, sMax: startS,
     near: null, landing: null, car: null,
     blasts: [], stuckFor: 0,
-    options: { boostAllowed: true, pitchKeys: false, ...options },
+    // freeBoost: boost always available and never drains (the test track).
+    options: { freeBoost: false, pitchKeys: false, ...options },
+    boost: newBoost(track.gateS === 0),
     counters: { blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0 },
   };
   syncChunks(sim, Infinity);
@@ -49,6 +53,8 @@ function settle(sim) {
 // changes made here are only seen by ray casts after the next world.step().
 function syncChunks(sim, maxBuilds) {
   const { tuning, track, chunks } = sim;
+  const chunkLength = tuning.track.chunkFrames * tuning.track.ds;
+  track.ensure?.(sim.sCur + tuning.track.keepAhead + 2 * chunkLength);      // the track is final this far
   const first = Math.max(0, chunkIndexAt(Math.min(sim.sCur, sim.sMax) - tuning.track.keepBehind, tuning));
   const last = chunkIndexAt(sim.sCur + tuning.track.keepAhead, tuning);
   let built = 0;
@@ -58,13 +64,13 @@ function syncChunks(sim, maxBuilds) {
     if (!chunk) break;
     chunks.set(k, { chunk, handles: addChunk(sim.RAPIER, sim.world, chunk) });
     built++;
-    sim.chunkAdded?.(chunk);
+    sim.hooks.chunkAdded?.(chunk);
   }
   for (const [k, entry] of chunks) {
     if (k >= first) continue;
     removeChunk(sim.world, entry.handles);
     chunks.delete(k);
-    sim.chunkRemoved?.(entry.chunk);
+    sim.hooks.chunkRemoved?.(entry.chunk);
   }
 }
 
@@ -74,7 +80,7 @@ function refresh(sim) {
   const car = sim.vehicle.read();
   let near = nearestOnTrack(track.frames, car.p, sim.near?.s ?? sim.sCur, 40, track.ds);
   if (near.dist > 14 && car.wheelsDown >= 2) {
-    near = nearestOnTrack(track.frames, car.p, track.frames.length * track.ds * 0.5, Infinity, track.ds);   // landed on another leg
+    near = nearestOnTrack(track.frames, car.p, sim.sCur, 320, track.ds);          // landed on another leg of the track
   }
   sim.car = car;
   sim.near = near;
@@ -129,7 +135,7 @@ export function stepSim(sim, intent) {
   vehicle.apply(intent, dt, {
     frame: sim.near.frame,
     landingUp: sim.landing?.hit ? sim.landing.normal : null,
-    boostAllowed: sim.options.boostAllowed,
+    boostAllowed: sim.options.freeBoost || canBoost(sim.boost),
     pitchKeys: sim.options.pitchKeys,
   });
   vehicle.update(dt);
@@ -155,6 +161,17 @@ export function stepSim(sim, intent) {
     sim.landing = null;
   }
 
+  // Boost: the gate unlocks it; pads refill it; using it drains it.
+  if (!sim.options.freeBoost) {
+    const gateS = sim.track.gateS;
+    if (!sim.boost.unlocked && gateS != null && sim.sCur >= gateS) {
+      sim.boost = unlockBoost(sim.boost);
+      events.push({ type: 'boostUnlocked', s: gateS });
+    }
+    const grounded = car.wheelsDown >= 2;
+    sim.boost = stepBoost(sim.boost, { using: car.boosting, airborne: car.airborne, grounded, onPad: grounded && sim.near.frame.boostPad }, dt, tuning.boost);
+  }
+
   // Stuck or upside down on the track: a free hop back onto the wheels.
   const slow = len(car.v) < tuning.unstuck.speed;
   sim.stuckFor = car.wheelsDown < 2 && car.touching && slow ? sim.stuckFor + dt : 0;
@@ -178,7 +195,8 @@ export function stepSim(sim, intent) {
   return events;
 }
 
-export const heightReached = (sim) => frameAt(sim.track.frames, sim.sMax, sim.track.ds).p.y - sim.track.frames[0].p.y;
+// Height is the height of the track at the furthest point reached, so being blasted upward never counts.
+export const heightReached = (sim) => frameAt(sim.track.frames, sim.sMax, sim.track.ds).p.y;
 
 // True when the buggy is in the air and its current path misses the track.
 export const isFalling = (sim) => !!(sim.car.airborne && sim.landing && !sim.landing.hit);

@@ -10,7 +10,7 @@ import { autopilot } from './autopilot.js';
 export function blastTrial(RAPIER, tuning, rand, { width = 9, policy = 'good', speed = null } = {}) {
   const track = createTrackBuilder(tuning, { width });
   track.push({ len: 500, grade: 0.03 });
-  const sim = createSim({ RAPIER, track, tuning });
+  const sim = createSim({ RAPIER, track, tuning, options: { freeBoost: true } });
   const drive = { air: policy, maxSpeed: speed ?? 14 + rand() * 14 };
   const warm = Math.round((3 + rand() * 2) / tuning.dt);
   for (let i = 0; i < warm; i++) stepSim(sim, autopilot(sim, drive));

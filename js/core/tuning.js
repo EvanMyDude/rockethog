@@ -13,7 +13,7 @@ export const TUNING = Object.freeze({
     chunkFrames: 80,         // 40 m of track per collider
     thickness: 1.2,
     easeLength: 8,           // distance over which a new piece's curve, slope, bank and width blend in
-    railHeight: 0.7,
+    railHeight: 1.2,
     railThickness: 0.3,
     keepAhead: 240,
     keepBehind: 80,
@@ -83,6 +83,10 @@ export const TUNING = Object.freeze({
   }),
 
   unstuck: Object.freeze({ speed: 0.5, after: 1.5, hop: 1.4 }),
+
+  gate: Object.freeze({ hillGrade: 1.05, hillLength: 62 }),   // the boost hill: too steep to climb without boost
+
+  boost: Object.freeze({ drain: 0.26, drainAir: 0.52, refill: 0.07, nearMiss: 0.25, egg: 1 }),
 
   camera: Object.freeze({
     back: 9.5, up: 4.2, lookAhead: 8, airBack: 5, airUp: 3.5,

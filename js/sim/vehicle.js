@@ -80,6 +80,9 @@ export function createVehicle(RAPIER, world, pose, tuning) {
       if (speed > 1) decel = c.brakeDecel * -throttle;
       else { accel = throttle * c.reverseAccel * clamp(1 + speed / c.reverseSpeed, 0, 1); decel = 0; }
     }
+    // Rolling backwards faster than reverse gear ever goes (down the boost hill,
+    // say) brings the brakes on by themselves, so a failed climb is not a crash.
+    if (speed < -(c.reverseSpeed + 1)) { accel = Math.max(0, accel); decel = Math.max(decel, c.brakeDecel); }
     const lock = lerp(c.steerSlow, c.steerFast, clamp(Math.abs(speed) / c.topSpeed, 0, 1));
     const want = clamp(intent.steer, -1, 1) * lock;
     st.steer += clamp(want - st.steer, -c.steerRate * dt, c.steerRate * dt);

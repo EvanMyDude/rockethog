@@ -49,7 +49,7 @@ const snapshot = () => ({ p: { ...sim.car.p }, q: { ...sim.car.q } });
 
 function start(s = firstS) {
   if (sim) disposeSim(sim);
-  sim = createSim({ RAPIER, track, tuning: TUNING, startS: s, options: { boostAllowed: true, pitchKeys } });
+  sim = createSim({ RAPIER, track, tuning: TUNING, startS: s, options: { freeBoost: true, pitchKeys } });
   prev = cur = snapshot();
   acc = 0;
   chase.snap();

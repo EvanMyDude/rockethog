@@ -10,7 +10,7 @@ import { blastSurvival, withBlast } from '../js/sim/trials.js';
 import { rapier, flatTrack, idle } from './helpers.mjs';
 
 const RAPIER = await rapier();
-const fresh = (track = flatTrack(), options) => createSim({ RAPIER, track, tuning: TUNING, options });
+const fresh = (track = flatTrack(), options = { freeBoost: true }) => createSim({ RAPIER, track, tuning: TUNING, options });
 const run = (sim, steps, intent) => { const ev = []; for (let i = 0; i < steps; i++) ev.push(...stepSim(sim, typeof intent === 'function' ? intent(i) : intent)); return ev; };
 
 test('at rest the buggy sits still: height steady within 2 mm over 600 steps', () => {
@@ -35,7 +35,7 @@ test('throttle drives forward and levels off at top speed; boost goes faster', (
 });
 
 test('boost does nothing until it is allowed', () => {
-  const sim = fresh(flatTrack(), { boostAllowed: false });
+  const sim = fresh(flatTrack(), { freeBoost: false });
   run(sim, 60 * 6, idle({ boost: true }));
   assert.ok(Math.abs(sim.car.speed) < 0.5, `moved at ${sim.car.speed}`);
   disposeSim(sim);
