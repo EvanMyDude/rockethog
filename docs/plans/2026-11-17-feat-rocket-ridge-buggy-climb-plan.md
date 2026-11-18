@@ -20,6 +20,21 @@ Decisions already made with you:
 
 After approval, step one copies this plan to `docs/plans/2026-11-17-feat-rocket-ridge-buggy-climb-plan.md` in the project (plan mode only lets me write here).
 
+## Progress
+
+- [x] Phase 0: scaffold and stack proof (2026-11-17). Rapier 0.21.0 imports from `vendor/` under Node; triangle winding and the one-step delay on ray casts are both confirmed by tests.
+- [x] Phase 1, built and tested headless (2026-11-17): 40 tests pass; autopilot laps the test track; blast survival is 100% for a drift-cancelling player and 83% / 31% / 9% hands-off on the 9 m / 6.5 m / 4.5 m settings.
+- [ ] Phase 1 feel check in the browser, by you (checklist in `README.md`).
+- [ ] Phases 2 to 6.
+
+Changes from the plan made while building Phase 1:
+
+- Blast strength was raised (peak upward kick 16 m/s) so a near hit gives about a second of air.
+- In the air the nose is pulled toward the track direction, not the direction of drift. Pulling toward drift landed the buggy pointing off the track.
+- Lying on the deck (roof, side or belly) is treated as neither driving nor flying, so air control cannot be used to slide around on the roof; the free hop handles it.
+- No pylons under the track: seen from below they read as a cage around the route.
+- The frame rate could not be measured in the app's preview pane (it throttles animation to about 2 frames a second). The physics step measures 0.08 ms.
+
 ## What gets built
 
 ### The run

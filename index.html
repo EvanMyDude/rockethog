@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rocket Ridge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <div id="hud" hidden>
+    <div class="readout"><span id="height">0</span><small>m up</small></div>
+    <div class="readout"><span id="speed">0</span><small>km/h</small></div>
+    <div class="readout wide"><span id="mode">drift</span><small>air control (V)</small></div>
+  </div>
+  <div id="banner" hidden></div>
+  <div id="keys" hidden>
+    <b>W A S D</b> drive &nbsp; <b>Shift / Space</b> boost &nbsp; <b>B</b> blast me &nbsp; <b>R</b> restart &nbsp; <b>P</b> pause
+    <br>In the air: <b>A / D</b> drift sideways, <b>W</b> ease forward, <b>S</b> air brake. Land on the ring.
+  </div>
+  <div id="boot">Loading physics…</div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
