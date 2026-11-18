@@ -211,3 +211,13 @@ test('the same seed with gunners plays out identically twice', () => {
   };
   assert.equal(play(), play());
 });
+
+test('a 3,600-step run with gunners ends in exactly the same state in two separate processes', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const script = fileURLToPath(new URL('../tools/replay.mjs', import.meta.url));
+  const once = execFileSync(process.execPath, [script, '12', '3600'], { encoding: 'utf8' });
+  const twice = execFileSync(process.execPath, [script, '12', '3600'], { encoding: 'utf8' });
+  assert.ok(once.length > 50);
+  assert.equal(once, twice);
+});

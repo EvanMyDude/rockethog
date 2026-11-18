@@ -2,6 +2,7 @@
 // under node --test as well as in the browser.
 
 import { GROUP, groups } from '../core/tuning.js';
+import { qFromBasis } from '../core/vec.js';
 
 export function createWorld(RAPIER, tuning) {
   const world = new RAPIER.World({ x: 0, y: -tuning.gravity, z: 0 });
@@ -44,3 +45,15 @@ export function castTrack(RAPIER, world, from, dir, maxToi) {
     normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z },
   };
 }
+
+// A solid block on the deck. Wheel rays pass through it (they only feel the
+// deck); the chassis does not.
+export function addObstacle(RAPIER, world, o) {
+  return world.createCollider(RAPIER.ColliderDesc.cuboid(o.half.x, o.half.y, o.half.z)
+    .setTranslation(o.p.x, o.p.y, o.p.z)
+    .setRotation(qFromBasis(o.frame.fwd, o.frame.up, o.frame.right))
+    .setFriction(0.2)
+    .setRestitution(0.2)
+    .setCollisionGroups(groups(GROUP.OBSTACLE)));
+}
+

@@ -116,3 +116,45 @@ test('driving through an egg collects it once and fills the boost; an egg over a
   assert.ok(got, 'the jump carried the buggy through the egg');
   disposeSim(sim);
 });
+
+// --- obstacles ---------------------------------------------------------------
+import { obstaclesForChunk, laneBeside, BLOCK } from '../js/core/spawn.js';
+
+test('obstacles leave a lane the buggy fits through, and never sit on a jump, a quiet stretch or just past a crest', () => {
+  let found = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const track = createEndlessTrack(seed, { tuning: TUNING, startHeight: 900 }).ensure(4200);
+    for (let k = 0; k < 100; k++) {
+      for (const o of obstaclesForChunk(track, k, seed, TUNING, difficultyAt)) {
+        found++;
+        assert.ok(laneBeside(o) >= TUNING.car.half.z * 2 + TUNING.car.round * 2 + 1, `lane ${laneBeside(o)} m`);
+        assert.ok(o.s >= BLOCK.from);
+        for (let s = o.s - BLOCK.clearRun; s <= o.s + BLOCK.clearRun; s += 2) {
+          const f = frameAt(track.frames, s, track.ds);
+          assert.ok(!f.noFire && !f.gap && !f.pad);
+        }
+        for (let s = o.s - BLOCK.afterCrest; s <= o.s; s += 2) assert.notEqual(track.pieces[frameAt(track.frames, s, track.ds).piece].tag, 'crest-down');
+      }
+    }
+  }
+  assert.ok(found >= 10, `${found} obstacles`);
+});
+
+test('no obstacles low down; the autopilot threads them higher up', () => {
+  const low = createEndlessTrack(2, { tuning: TUNING }).ensure(2500);
+  let lowCount = 0;
+  for (let k = 0; k < 60; k++) lowCount += obstaclesForChunk(low, k, 2, TUNING, difficultyAt).length;
+  assert.equal(lowCount, 0);
+  let passed = 0;
+  for (const seed of [1, 2, 3]) {
+    const sim = createSim({ RAPIER, track: createEndlessTrack(seed, { tuning: TUNING, startHeight: 900 }), tuning: TUNING, options: { gunners: false } });
+    const seen = new Set();
+    while (sim.state === 'playing' && sim.sMax < 2500 && sim.tick < 60 * 300) {
+      stepSim(sim, autopilot(sim));
+      for (const blocks of sim.obstacles.values()) for (const o of blocks) if (o.s < sim.sCur && !seen.has(o.id)) { seen.add(o.id); passed++; }
+    }
+    assert.equal(sim.state, 'playing', `seed ${seed} died at ${sim.sMax.toFixed(0)} m`);
+    disposeSim(sim);
+  }
+  assert.ok(passed >= 3, `passed ${passed} obstacles in all`);
+});

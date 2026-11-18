@@ -22,7 +22,7 @@ export function createScene(canvas) {
   scene.background = skyTex;
   scene.fog = new THREE.Fog(0xf3d8bd, 180, 1100);
 
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 2500);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 12000);       // far enough to see the planet below in Orbit
 
   const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x8a6f5a, 1.25);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);

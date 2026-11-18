@@ -17,6 +17,7 @@ import { createScene } from './render/scene.js';
 import { createTrackRenderer } from './render/trackMesh.js';
 import { createGunnerRenderer } from './render/gunners.js';
 import { createEggRenderer } from './render/eggs.js';
+import { createProps } from './render/props.js';
 import { createBuggy } from './render/buggy.js';
 import { createChaseCamera } from './render/camera.js';
 import { createFx } from './render/fx.js';
@@ -51,6 +52,7 @@ const view = createScene(document.getElementById('stage'));
 const trackRenderer = createTrackRenderer(view.scene, view.renderer, TUNING);
 const gunnerRenderer = createGunnerRenderer(view.scene);
 const eggRenderer = createEggRenderer(view.scene);
+const props = createProps(view.scene);
 const buggy = createBuggy(TUNING);
 view.scene.add(buggy.group);
 const chase = createChaseCamera(view.camera, TUNING);
@@ -65,29 +67,32 @@ let sim = null, track = null, seed = 0;
 let prev = null, cur = null;          // buggy pose before and after the latest step, for smooth drawing
 let acc = 0, time = 0, stepMs = 0, slowUntil = 0;
 let auto = params.has('auto'), pitchKeys = params.has('pitch');
+const lastShooter = new Map();        // rocket id -> the gunner that fired it
 let label = '', unlockedThisRun = [], boostPrompt = false, hinted = false, wasFalling = false;
 
 const snapshot = () => ({ p: { ...sim.car.p }, q: { ...sim.car.q } });
 const newSeed = () => fixedSeed ?? (Math.random() * 0x100000000) >>> 0;
 
 const hooks = {
-  chunkAdded(chunk, gunners, eggs) {
+  chunkAdded(chunk, gunners, eggs, blocks) {
     trackRenderer.addChunk(track.frames, chunk.k);
     gunnerRenderer.add(chunk.k, gunners);
     eggRenderer.add(chunk.k, eggs);
+    props.add(chunk.k, blocks ?? []);
     if (track.gateS > 0) trackRenderer.addArch(track.frames, track.gateS);
   },
   chunkRemoved(chunk) {
     trackRenderer.removeChunk(chunk.k);
     gunnerRenderer.remove(chunk.k);
     eggRenderer.remove(chunk.k);
+    props.remove(chunk.k);
   },
 };
 
 function applyLook() {
   const look = lookOf(save);
   buggy.setLook(look);
-  fx.setConfetti(look.gag === 'confetti');
+  fx.setConfetti(look.gag === 'confetti' || (sim?.tier ?? 0) >= 4);        // from Aurora up, every blast is a firework
   gunnerRenderer.setGags({ big: look.gag === 'bigheads', party: (sim?.tier ?? 0) >= 2 });
 }
 
@@ -97,6 +102,7 @@ function build() {
   trackRenderer.clear();
   gunnerRenderer.clear();
   eggRenderer.clear();
+  props.clear();
   seed = newSeed();
   track = testMode ? buildTestTrack(TUNING) : createEndlessTrack(seed, { tuning: TUNING, startHeight });
   sim = createSim({ RAPIER, track, tuning: TUNING, options: testMode ? { freeBoost: true, pitchKeys } : { pitchKeys }, hooks });
@@ -144,6 +150,7 @@ const input = createInput({
     if (run.phase === 'title') garage.key(code);
   },
   onCommand(command) {
+    if (command === 'padStart') command = run.phase === 'playing' || run.phase === 'paused' ? 'pause' : 'start';
     if (command === 'start') {
       if (run.phase === 'title') setPhase({ type: 'start', seed });
       else if (run.phase === 'dead') { build(); setPhase({ type: 'restart', seed }); }
@@ -164,11 +171,13 @@ function handle(events) {
       case 'telegraph': gunnerRenderer.warn(e, TUNING.blast.radius); audio.warn(); break;
       case 'cancel': gunnerRenderer.unwarn(e.claim); break;
       case 'fire': gunnerRenderer.fired(e.id); audio.launch(); break;
-      case 'rocketEnd': gunnerRenderer.unwarn(e.claim); break;
+      case 'rocketEnd': gunnerRenderer.unwarn(e.claim); lastShooter.set(e.rocket, e.gunner); break;
       case 'blast':
         fx.blast(e.p, e.strength);
         audio.boom(e.strength);
         chase.kick(0.35 + e.strength);
+        if (e.strength > 0 && e.rocket && sim.tier >= 3) gunnerRenderer.cheer(lastShooter.get(e.rocket));     // Golden Hour: they dance
+        lastShooter.delete(e.rocket);
         if (e.strength > 0 && !hinted && save.runs < 3) { hinted = true; hud.hint('<b>A / D</b> drift back over the track. Land on the ring.', 4.5); }
         break;
       case 'nearMiss': audio.nearMiss(); if (sim.boost.unlocked) hud.hint('Near miss: boost topped up', 1.4); break;
@@ -181,7 +190,7 @@ function handle(events) {
         audio.fanfare();
         break;
       case 'tier':
-        gunnerRenderer.setGags({ party: e.index >= 2 });
+        applyLook();
         break;
       case 'pickup': {
         const got = grantEgg(save, e.tier);
@@ -276,6 +285,7 @@ function draw(real, now) {
   fx.update(live ? real : 0);
   gunnerRenderer.update(live ? real : 0, time, gunnerList(sim), sim.rockets, alpha, pose.p);
   eggRenderer.update(time, view.camera);
+  props.update(real, time, sim.tier, pose.p);
 
   const height = heightReached(sim);
   const nowLabel = tierLabel(height);
@@ -292,6 +302,7 @@ function draw(real, now) {
     hud.arrows(live ? rocketArrows() : []);
   }
   hud.tick(now);
+  if (!live) input.intent();                           // keeps gamepad buttons heard on the title and results screens
   audio.engine({ speed: Math.abs(car.speed) / TUNING.car.topSpeed, throttle: live ? input.intent().throttle : 0, boosting: car.boosting, airborne: car.airborne, on: live });
 
   view.render();

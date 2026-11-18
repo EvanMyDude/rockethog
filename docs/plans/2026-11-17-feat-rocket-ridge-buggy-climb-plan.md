@@ -22,18 +22,37 @@ After approval, step one copies this plan to `docs/plans/2026-11-17-feat-rocket-
 
 ## Progress
 
-- [x] Phase 0: scaffold and stack proof (2026-11-17). Rapier 0.21.0 imports from `vendor/` under Node; triangle winding and the one-step delay on ray casts are both confirmed by tests.
-- [x] Phase 1, built and tested headless (2026-11-17): 40 tests pass; autopilot laps the test track; blast survival is 100% for a drift-cancelling player and 83% / 31% / 9% hands-off on the 9 m / 6.5 m / 4.5 m settings.
-- [ ] Phase 1 feel check in the browser, by you (checklist in `README.md`).
-- [ ] Phases 2 to 6.
+- [x] Phase 0: scaffold and stack proof (2026-11-17).
+- [x] Phase 1: driving feel. Signed off by Evan 2026-11-17 ("Feels good, continue").
+- [x] Phase 2: endless seeded track, run loop, save.
+- [x] Phase 3: gunners, rockets, explosions, fairness rules, sound.
+- [x] Phase 4: difficulty curve, tiers, boost gate and hill, boost jumps, obstacles.
+- [x] Phase 5: eggs, unlocks, garage.
+- [x] Phase 6: balance tables, gamepad, 30 km drive. Frame rate and feel still need a person.
 
-Changes from the plan made while building Phase 1:
+81 automated tests pass. From `npm run tune`: the gate is reached in a median of 55 s; a
+drift-cancelling autopilot that never dodges lasts 240 s or more from the first three tiers and
+84 to 147 s from the higher ones, against 19 to 46 s hands-off; unfair shots are zero at every
+tier; a 30 km drive finishes with at most 9 chunks alive.
 
-- Blast strength was raised (peak upward kick 16 m/s) so a near hit gives about a second of air.
-- In the air the nose is pulled toward the track direction, not the direction of drift. Pulling toward drift landed the buggy pointing off the track.
-- Lying on the deck (roof, side or belly) is treated as neither driving nor flying, so air control cannot be used to slide around on the roof; the free hop handles it.
-- No pylons under the track: seen from below they read as a cage around the route.
-- The frame rate could not be measured in the app's preview pane (it throttles animation to about 2 frames a second). The physics step measures 0.08 ms.
+Changes from the plan made while building:
+
+- **Heights are lower than planned**, so the surprises arrive sooner: gate at 60 m (not 90),
+  then 180, 320, 500, 720 and 1000 m. At the planned heights Orbit was a 17-minute climb.
+- **The airborne buggy follows gentle bends for free**, and gunners never aim at a bend it
+  could not follow. Without this, a blast on any curve threw the buggy straight off while the
+  track bent away faster than air drift could correct. This was the largest fairness fix.
+- **The crossing rule is 20 m, not 30 m**, because a hairpin's two legs are 24 m apart.
+- **In the air the nose is pulled toward the track direction**, not the direction of drift.
+- **Lying on the deck is neither driving nor flying**, so the free hop handles a buggy on its roof.
+- **Rolling backwards fast brakes by itself**, so failing the boost hill is not a crash.
+- **Rails are 1.2 m tall**; at 0.7 m the buggy rode over them.
+- **Gunner platforms are not solid**, so nothing off the track can be stood on and the
+  "stranded" countdown is not needed.
+- **Golden Hour's gag is gunners dancing after a hit; Aurora's is firework blasts; Starfield
+  has a moon and a whale; Orbit has the planet below and a giant waving figure.**
+- Not built: the visible crumble before track is removed, chevrons before jumps, trimming of
+  old frames from memory.
 
 ## What gets built
 
@@ -312,24 +331,24 @@ Each phase ends with something playable, passing tests and a local commit.
 ## Acceptance criteria
 
 **Functional**
-- [ ] Accelerate, brake, reverse, steer and boost work on keyboard (and gamepad by Phase 6); boost is unavailable until the gate each run.
-- [ ] Track is endless, seeded, never crosses itself, and includes curves, ramps, gaps and obstacles.
-- [ ] Gunners on platforms telegraph and fire; explosions launch the buggy; air drift and boost can save a landing.
-- [ ] Falling off ends the run; height, best and seed are shown; R restarts from any state.
-- [ ] Difficulty rises with height: narrower track, tighter turns, longer gaps, more gunners, faster rockets.
-- [ ] Seven named tiers change the world; eggs unlock persistent cosmetics and gags; the garage equips them.
-- [ ] Every rule in the fairness table is enforced and counted in tests.
+- [x] Accelerate, brake, reverse, steer and boost work on keyboard (and gamepad by Phase 6); boost is unavailable until the gate each run.
+- [x] Track is endless, seeded, never crosses itself, and includes curves, ramps, gaps and obstacles.
+- [x] Gunners on platforms telegraph and fire; explosions launch the buggy; air drift and boost can save a landing.
+- [x] Falling off ends the run; height, best and seed are shown; R restarts from any state.
+- [x] Difficulty rises with height: narrower track, tighter turns, longer gaps, more gunners, faster rockets.
+- [x] Seven named tiers change the world; eggs unlock persistent cosmetics and gags; the garage equips them.
+- [x] Every rule in the fairness table is enforced and counted in tests.
 
 **Non-functional**
-- [ ] `stepSim` median under 1.5 ms; 60 fps at full window on this Mac.
-- [ ] Same seed and input script give an identical pose after 3,600 steps, across two processes on this machine.
-- [ ] Bounded colliders and geometries after 30 km; mid-air restart equals fresh start.
-- [ ] No network requests at runtime; works from a static server and from a GitHub Pages subpath.
+- [ ] `stepSim` median under 1.5 ms (measured: 0.04 ms average); 60 fps at full window on this Mac (not measured: needs a person).
+- [x] Same seed and input script give an identical pose after 3,600 steps, across two processes on this machine.
+- [x] Bounded colliders and geometries after 30 km; mid-air restart equals fresh start.
+- [x] No network requests at runtime; works from a static server and from a GitHub Pages subpath.
 
 **Quality gates**
-- [ ] `npm test` green, including generator property tests at six start heights and headless physics tests.
-- [ ] Phase 1 feel checklist signed off by you before Phase 2 starts.
-- [ ] README lists controls, URL params and `window.__rr`.
+- [x] `npm test` green, including generator property tests at six start heights and headless physics tests.
+- [x] Phase 1 feel checklist signed off by you before Phase 2 starts.
+- [x] README lists controls, URL params and `window.__rr`.
 
 ## Risks
 

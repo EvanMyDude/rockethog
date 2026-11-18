@@ -9,12 +9,12 @@ import { predictLanding } from '../core/flight.js';
 import { newBoost, stepBoost, unlockBoost, creditBoost, canBoost } from '../core/boost.js';
 import { difficultyAt } from '../core/difficulty.js';
 import { tierAt, tierIndexAt } from '../core/tiers.js';
-import { gunnersForChunk, eggsForChunk, EGG } from '../core/spawn.js';
+import { gunnersForChunk, eggsForChunk, obstaclesForChunk, EGG } from '../core/spawn.js';
 import { newGunner, stepGunner } from '../core/enemy.js';
 import { newRocket, stepRocket } from '../core/rockets.js';
 import { mulberry32, deriveSeed } from '../core/rng.js';
 import { addScaled, sub, len, dist, dot, normalize, clamp, qFromBasis, finite3 } from '../core/vec.js';
-import { createWorld, addChunk, removeChunk, castTrack } from './world.js';
+import { createWorld, addChunk, removeChunk, castTrack, addObstacle } from './world.js';
 import { createVehicle } from './vehicle.js';
 
 const RIDE_HEIGHT = 1.15;      // body centre above the deck when placed on the track
@@ -45,12 +45,13 @@ export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hoo
     blasts: [], stuckFor: 0, movedAt: null, graceUntil: 0,
     gunners: new Map(),              // chunk index -> gunners standing beside it
     eggs: new Map(),                 // chunk index -> eggs still waiting there
+    obstacles: new Map(),            // chunk index -> solid blocks on the deck
     rockets: [], nextRocket: 1,
     scheduled: new Map(),            // claim key -> the time that shot will land
     nextClaim: 1,
     aimRand: mulberry32(deriveSeed(track.seed ?? 0, 'aim')),
     tier: 0,
-    options: { freeBoost: false, pitchKeys: false, gunners: endless, eggs: endless, ...options },
+    options: { freeBoost: false, pitchKeys: false, gunners: endless, eggs: endless, obstacles: endless, ...options },
     boost: newBoost(track.gateS === 0),
     counters: {
       blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0, nearMisses: 0, eggs: 0,
@@ -95,8 +96,12 @@ function syncChunks(sim, maxBuilds) {
       sim.gunners.set(k, stand.map((g) => newGunner(g, sim.aimRand() * 1.5)));
     }
     if (sim.options.eggs) sim.eggs.set(k, eggsForChunk(track, k, sim.seed, tuning, sim.difficulty ?? difficultyAt));
+    if (sim.options.obstacles) {
+      const blocks = obstaclesForChunk(track, k, sim.seed, tuning, sim.difficulty ?? difficultyAt);
+      sim.obstacles.set(k, blocks.map((o) => ({ ...o, collider: addObstacle(sim.RAPIER, sim.world, o) })));
+    }
     built++;
-    sim.hooks.chunkAdded?.(chunk, sim.gunners.get(k) ?? [], sim.eggs.get(k) ?? []);
+    sim.hooks.chunkAdded?.(chunk, sim.gunners.get(k) ?? [], sim.eggs.get(k) ?? [], sim.obstacles.get(k) ?? []);
   }
   for (const [k, entry] of chunks) {
     if (k >= first) continue;
@@ -105,6 +110,8 @@ function syncChunks(sim, maxBuilds) {
     for (const g of sim.gunners.get(k) ?? []) if (g.phase === 'aim') sim.scheduled.delete(g.claim);
     sim.gunners.delete(k);
     sim.eggs.delete(k);
+    for (const o of sim.obstacles.get(k) ?? []) sim.world.removeCollider(o.collider, false);
+    sim.obstacles.delete(k);
     sim.hooks.chunkRemoved?.(entry.chunk);
   }
 }
@@ -362,6 +369,7 @@ export function disposeSim(sim) {
   sim.chunks.clear();
   sim.gunners.clear();
   sim.eggs.clear();
+  sim.obstacles.clear();
   sim.rockets.length = 0;
   sim.scheduled.clear();
   sim.world.free();

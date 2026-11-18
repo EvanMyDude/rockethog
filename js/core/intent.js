@@ -19,6 +19,25 @@ export function intentFrom(held) {
 
 export const NO_INTENT = Object.freeze({ throttle: 0, steer: 0, boost: false, horn: false });
 
+// A standard gamepad as an intent: left stick steers, right trigger drives,
+// left trigger brakes, A or the right bumper boosts.
+//   pad = { axes: [x, ...], buttons: [{ pressed, value }, ...] } (the browser's Gamepad shape)
+const DEAD = 0.15;
+export function padIntent(pad) {
+  if (!pad) return NO_INTENT;
+  const x = pad.axes?.[0] ?? 0;
+  const value = (i) => pad.buttons?.[i]?.value ?? 0;
+  const pressed = (i) => !!pad.buttons?.[i]?.pressed;
+  const steer = Math.abs(x) < DEAD ? 0 : (x - Math.sign(x) * DEAD) / (1 - DEAD);
+  return { throttle: value(7) - value(6), steer, boost: pressed(0) || pressed(5), horn: pressed(3) };
+}
+
+// Keyboard and gamepad together: whichever asks for more wins.
+export function mergeIntent(a, b) {
+  const pick = (u, v) => (Math.abs(u) >= Math.abs(v) ? u : v);
+  return { throttle: pick(a.throttle, b.throttle), steer: pick(a.steer, b.steer), boost: a.boost || b.boost, horn: a.horn || b.horn };
+}
+
 // One-off commands. Chords with Cmd, Ctrl or Alt are left to the browser.
 export function keyCommand(e) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return null;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mulberry32, deriveSeed } from '../js/core/rng.js';
 import { qFromBasis, qRotate, cross, normalize, dot } from '../js/core/vec.js';
-import { intentFrom, keyCommand, GAME_KEYS } from '../js/core/intent.js';
+import { intentFrom, keyCommand, padIntent, mergeIntent, NO_INTENT, GAME_KEYS } from '../js/core/intent.js';
 import { blastDeltaV } from '../js/core/blast.js';
 import { launchSpeed, predictLanding } from '../js/core/flight.js';
 import { TUNING } from '../js/core/tuning.js';
@@ -101,4 +101,18 @@ test('save round-trips, keeps the best height, and survives junk', () => {
   assert.deepEqual(loadSave(fakeStorage({ [SAVE_KEY]: JSON.stringify({ best: -4, unlocked: 'x', equipped: { paint: 'gold' } }) })), emptySave());
   assert.deepEqual(loadSave(null), emptySave());
   assert.equal(writeSave(save, { setItem() { throw new Error('full'); } }), false);
+});
+
+test('a gamepad maps onto the same intent, with a dead zone, and merges with the keyboard', () => {
+  const button = (value) => ({ pressed: value > 0.5, value });
+  const pad = (x, rt, lt, a = 0) => ({ axes: [x, 0], buttons: [button(a), 0, 0, 0, 0, 0, button(lt), button(rt)].map((b) => b || button(0)) });
+  assert.deepEqual(padIntent(null), NO_INTENT);
+  assert.equal(padIntent(pad(0.1, 0, 0)).steer, 0, 'inside the dead zone');
+  assert.ok(Math.abs(padIntent(pad(1, 0, 0)).steer - 1) < 1e-9);
+  assert.ok(padIntent(pad(-0.6, 0, 0)).steer < -0.4);
+  assert.equal(padIntent(pad(0, 1, 0)).throttle, 1);
+  assert.equal(padIntent(pad(0, 0, 1)).throttle, -1);
+  assert.equal(padIntent(pad(0, 0, 0, 1)).boost, true);
+  const both = mergeIntent(intentFrom(new Set(['KeyA'])), padIntent(pad(0.5, 1, 0)));
+  assert.deepEqual([both.steer, both.throttle], [-1, 1], 'the stronger input wins');
 });

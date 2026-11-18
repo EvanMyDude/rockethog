@@ -1,7 +1,7 @@
 // Keyboard. Held keys feed the per-step intent; a few keys are one-off
 // commands. Losing focus drops every held key, so nothing sticks after alt-tab.
 
-import { intentFrom, keyCommand, GAME_KEYS } from './core/intent.js';
+import { intentFrom, keyCommand, padIntent, mergeIntent, GAME_KEYS } from './core/intent.js';
 
 // onKey(code) hears every key press; onCommand(name) hears the one-off commands.
 export function createInput({ onCommand, onBlur, onKey }) {
@@ -21,5 +21,19 @@ export function createInput({ onCommand, onBlur, onKey }) {
   window.addEventListener('blur', drop);
   document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
 
-  return { intent: () => intentFrom(held), held, clear: () => held.clear() };
+  // Gamepad buttons that act once per press: Start pauses or starts, Y honks, Back restarts.
+  const PAD_COMMANDS = { 9: 'padStart', 3: 'horn', 8: 'restart' };
+  const padDown = new Set();
+  function pad() {
+    const p = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.connected);
+    if (!p) return null;
+    for (const [index, command] of Object.entries(PAD_COMMANDS)) {
+      const down = !!p.buttons[index]?.pressed;
+      if (down && !padDown.has(index)) { onKey?.(`Pad${index}`); onCommand(command); }
+      if (down) padDown.add(index); else padDown.delete(index);
+    }
+    return p;
+  }
+
+  return { intent: () => mergeIntent(intentFrom(held), padIntent(pad())), held, clear: () => held.clear() };
 }

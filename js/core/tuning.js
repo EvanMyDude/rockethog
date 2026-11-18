@@ -96,5 +96,5 @@ export const TUNING = Object.freeze({
 });
 
 // Collision groups, as Rapier's packed 16-bit membership and 16-bit filter.
-export const GROUP = Object.freeze({ TRACK: 0x0001, RAIL: 0x0002, CHASSIS: 0x0004 });
+export const GROUP = Object.freeze({ TRACK: 0x0001, RAIL: 0x0002, CHASSIS: 0x0004, OBSTACLE: 0x0008 });
 export const groups = (member, filter = 0xffff) => ((member << 16) | filter) >>> 0;

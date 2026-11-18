@@ -57,7 +57,7 @@ export function createGunnerRenderer(scene) {
     launcher.add(tube);
     figure.add(head, hat, launcher);
     scene.add(group);
-    return { group, figure, launcher, tube, head, hat, recoil: 0 };
+    return { group, figure, launcher, tube, head, hat, recoil: 0, cheer: 0 };
   }
 
   function add(k, gunners) {
@@ -153,7 +153,10 @@ export function createGunnerRenderer(scene) {
       f.launcher.rotation.z = Math.atan2(dy, Math.hypot(dx, dz)) + f.recoil * 0.5;
       f.recoil = Math.max(0, f.recoil - dt * 3);
       f.tube.material.emissiveIntensity = g.phase === 'aim' ? 1.2 + Math.sin(time * 26) * 0.8 : 0;
+      f.cheer = Math.max(0, f.cheer - dt);
       f.group.position.y = g.p.y + Math.sin(time * 1.3 + g.s) * 0.12;
+      f.figure.position.y = f.cheer > 0 ? Math.abs(Math.sin(time * 14)) * 0.5 : 0;            // a little victory dance
+      f.figure.rotation.z = f.cheer > 0 ? Math.sin(time * 14) * 0.25 : 0;
       f.head.scale.setScalar(bigHeads ? 2.1 : 1);
       f.hat.visible = hats;
       f.hat.position.y = bigHeads ? 2.9 : 2.5;
@@ -196,6 +199,7 @@ export function createGunnerRenderer(scene) {
 
   return {
     add, remove, clear, warn, unwarn, fired, update, rocketMeshes,
+    cheer(id) { const f = figures.get(id); if (f) f.cheer = 1.6; },
     setGags({ big = bigHeads, party = hats } = {}) { bigHeads = big; hats = party; },
   };
 }

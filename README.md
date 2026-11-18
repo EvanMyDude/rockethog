@@ -1,14 +1,15 @@
 # Rocket Ridge (working title)
 
-Drive a chunky off-road buggy up a narrow track in the sky while stick-figure
-gunners fire rockets at you. Blasts throw the buggy into the air; you fight to
-land back on the track. Falling off ends the run.
+Drive a chunky off-road buggy up an endless, narrow track in the sky while
+stick-figure gunners on floating platforms fire rockets at you. Blasts throw
+the buggy into the air; you fight to land back on the track. Falling off ends
+the run. The higher you climb, the harder it gets and the stranger the world
+becomes.
 
-**Where it stands:** Phases 0 and 1 of the
-[plan](docs/plans/2026-11-17-feat-rocket-ridge-buggy-climb-plan.md) are built.
-That is the driving-feel slice: one hand-written test track, no gunners yet,
-and a key that blasts the buggy on demand. The endless track, gunners, tiers,
-boost gate and eggs come in Phases 2 to 6, after the feel check below.
+**Where it stands:** all seven phases of the
+[plan](docs/plans/2026-11-17-feat-rocket-ridge-buggy-climb-plan.md) are built
+and pass their automated checks. What is left is yours: play it and say what
+feels wrong (see "What to check by playing").
 
 ## Run it
 
@@ -27,8 +28,7 @@ npm test
 npm run tune
 ```
 
-`npm run tune` prints how often a side blast is survived by a player who
-cancels drift in the air and by one who does nothing.
+`npm run tune` prints the balance tables (add `-- --long` for a 30 km drive).
 
 ## Controls
 
@@ -37,44 +37,73 @@ cancels drift in the air and by one who does nothing.
 | W / ↑ | Accelerate | Ease forward along the track |
 | S / ↓ | Brake, then reverse | Air brake |
 | A D / ← → | Steer | Drift sideways (the main way to save a landing) |
-| Shift or Space | Boost | Thruster along the nose |
-| B | Blast me (test key) | same |
-| V | Switch the air-control variant | same |
-| R / P or Esc | Restart / pause | same |
+| Shift or Space | Boost, once the gate has granted it | Thruster along the nose, drains twice as fast |
+| H | Horn | same |
+| Enter | Start, or go again | |
+| R / T | Restart at once / back to the title | |
+| P or Esc / M | Pause / mute | |
+| 1 to 6 | On the title screen: step through what you own for each garage slot | |
 
-A green ring shows where the buggy will land. A red ring on the track means
-the current path misses.
+Gamepad: left stick steers, right trigger drives, left trigger brakes, A or
+the right bumper boosts, Y honks, Start pauses.
 
-## Feel check (yours to sign off before Phase 2)
+## How it plays
 
-Play for a few minutes and judge each line. Numbers to change are all in
-`js/core/tuning.js`.
+- **No health bar.** The only way to lose is to leave the track.
+- **Every rocket is announced.** The gunner's launcher glows, a line shows the
+  shot, and a ring on the track marks where it will land and how big the blast
+  is, with an inner ring closing in as it arrives. Rockets you cannot see get
+  an arrow at the screen edge. Speed up, slow down or steer to be elsewhere.
+- **In the air, A / D move you.** A green ring shows where you will land; a red
+  ring on the track means your path misses. The buggy levels itself after a
+  short tumble.
+- **Boost is earned every run.** A glowing gate about 60 m up grants it. Straight
+  after is a hill too steep to climb without boost: fail it and you roll back,
+  you do not die. Later, some jumps need boost; each has a blue refill pad.
+- **Eggs** glow at the edge of the track and in the arc of jumps. Each unlocks
+  the next cosmetic for the tier it was found in, saved at once.
+- **Tiers:** Foothills, The Gate (60 m), Cloud Deck (180 m), Golden Hour
+  (320 m), Aurora (500 m), Starfield (720 m), Orbit (1000 m), then "Beyond".
 
-- [ ] Driving alone is fun: acceleration, top speed (about 100 km/h), braking and steering feel right.
-- [ ] The tightest curve and the 4.5 m narrow stretch are hard but fair.
-- [ ] The ramp and gap are clearable at speed and land cleanly on the green pad.
-- [ ] Pressing **B** clearly launches the buggy. It tumbles, then levels out.
-- [ ] Saving a landing with **A / D** takes effort; doing nothing often loses it on the narrow stretch.
-- [ ] Boost on the ground and as a thruster in the air both feel useful.
-- [ ] Nothing jitters at rest, and nothing snags along the track.
-- [ ] Air control: press **V** to try W / S as nose-down / nose-up with a weaker levelling assist. Pick one.
-- [ ] It holds 60 frames a second at full window. (The headless physics step takes under 0.1 ms; the frame rate itself could not be measured in the app's preview pane, which throttles animation.)
+## What to check by playing
+
+- [ ] It holds 60 frames a second at full window. (The physics step measures
+      0.04 ms; the frame rate could not be measured in the app's preview pane.)
+- [ ] The first minute teaches enough: the quiet railed start, the first
+      rockets, the hint about A / D.
+- [ ] Rockets feel dodgeable once you read the ring, and the rate feels right
+      low down and hectic high up.
+- [ ] The boost hill makes its point without being annoying.
+- [ ] Sound levels (M mutes).
+- [ ] The surprises higher up are worth the climb. `?tier=4`, `?tier=5` and
+      `?tier=6` start you there.
+
+## Not built, or built more simply than planned
+
+- The track is removed 80 m behind you but does not visibly crumble first.
+- There are no chevrons before jumps; ramps are orange and landing pads green.
+- The "stranded" countdown does not exist because nothing off the track can be
+  stood on (gunner platforms are not solid).
+- Frames of track already driven are kept in memory for the whole run (about
+  0.6 MB per kilometre).
 
 ## Dev hooks
 
-URL: `?s=<metres>` starts further along the track, `?auto` lets the autopilot
-drive, `?pitch` starts in the other air-control variant.
+URL: `?seed=7` fixes the track, `?tier=3` or `?h=400` starts higher up,
+`?fresh` ignores the save, `?auto` lets the autopilot drive, `?go` skips the
+title, `?test` loads the hand-written feel track, `?dev` turns on **B** (blast
+me) and **V** (switch W / S to nose-down / nose-up in the air).
 
 Console, as `window.__rr`:
 
 | Call | Does |
 |---|---|
-| `state`, `perf`, `pieces` | Current run, timings, and where each piece of the test track starts |
+| `state`, `perf`, `pieces`, `save` | Current run, timings, the track's pieces, the save |
 | `tick(n)` | Run n physics steps and draw once (hidden tabs pause animation) |
 | `drive({ throttle, steer, boost }, n)` | Run n steps with a fixed input |
 | `blast(side, ahead)` | Blast `side` metres to the right of the buggy (negative is left) |
-| `teleport(s, speed)`, `goto(tag, speed)` | Jump to a distance or a named piece |
-| `autopilot(on)`, `variant(on)`, `pause(on)`, `restart()` | As named |
+| `teleport(s, speed)`, `goto(tag, speed)` | Jump to a distance, or to the next piece with that tag |
+| `autopilot(on)`, `variant(on)`, `pause(on)`, `restart()`, `grantEgg(tier)` | As named |
 
 ## Layout
 
@@ -82,12 +111,14 @@ Console, as `window.__rr`:
 js/core/    pure logic: no DOM, no three.js, no Rapier
 js/sim/     physics (Rapier), no DOM, so it runs under node --test
 js/render/  three.js drawing
-js/ui/      HTML readouts
+js/ui/      HTML readouts, screens, garage
 tests/      node --test
 tools/      serve.py (no-store static server), tune.mjs
 vendor/     three.js r187, Rapier 0.21.0 (single file, WebAssembly inlined)
 ```
 
 Rules that hold everywhere: physics runs at a fixed 1/60 s; every tunable
-number is in `js/core/tuning.js`; the buggy's own axes are +X forward, +Y up,
-+Z right; drawing, sound and readouts only read from the sim, never write.
+number is in `js/core/tuning.js`, `js/core/difficulty.js` or `js/core/tiers.js`;
+the buggy's own axes are +X forward, +Y up, +Z right; drawing, sound and
+readouts only read from the sim, never write; each subsystem draws its random
+numbers from its own seeded stream.

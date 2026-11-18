@@ -83,3 +83,32 @@ export function eggsForChunk(track, k, seed, tuning, difficulty) {
 
 export const EGG = Object.freeze({ fromEdge: 0.7, aboveDeck: 1.1, overGap: 2.2, reach: 2.5 });
 
+// Obstacles: a solid block at one edge of the deck, on open, fairly straight
+// track, never just past a blind crest, always leaving a lane the buggy fits
+// through with a metre to spare.
+// Returns [{ id, s, side, lateral, p, half, frame }] for chunk k.
+export const BLOCK = Object.freeze({ half: Object.freeze({ x: 0.6, y: 0.5, z: 0.6 }), inset: 0.2, from: 400, clearRun: 16, afterCrest: 60 });
+
+export function obstaclesForChunk(track, k, seed, tuning, difficulty) {
+  const { frames, pieces, ds } = track;
+  const n = tuning.track.chunkFrames;
+  const i0 = k * n;
+  const rand = mulberry32(deriveSeed(seed, `block:${k}`));
+  const roll = rand(), where = rand(), side = rand() < 0.5 ? -1 : 1;
+  if (i0 * ds < BLOCK.from || i0 + n >= frames.length || roll > difficulty(frames[i0].p.y).obstacleChance) return [];
+  const i = i0 + 8 + Math.floor(where * (n - 16));
+  const run = Math.round(BLOCK.clearRun / ds), back = Math.round(BLOCK.afterCrest / ds);
+  for (let j = Math.max(0, i - back); j <= Math.min(frames.length - 1, i + run); j++) {
+    const f = frames[j];
+    if (j >= i - run && (f.noFire || f.gap || f.pad || Math.abs(f.curve) > 1 / 120)) return [];      // only on near-straight track
+    if (pieces[f.piece].tag === 'crest-down') return [];
+  }
+  const f = frames[i];
+  const lateral = side * (f.width / 2 - BLOCK.half.z - BLOCK.inset);
+  const p = addScaled(addScaled(f.p, f.right, lateral), f.up, BLOCK.half.y);
+  return [{ id: `block:${k}`, s: f.s, side, lateral, p, half: BLOCK.half, frame: { fwd: f.fwd, up: f.up, right: f.right, width: f.width } }];
+}
+
+// The widest gap left beside an obstacle.
+export const laneBeside = (o) => o.frame.width - (BLOCK.half.z * 2 + BLOCK.inset);
+
