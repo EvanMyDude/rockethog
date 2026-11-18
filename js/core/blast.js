@@ -27,5 +27,6 @@ export function blastDeltaV(blast, car, frame, t) {
     spin: t.peakSpin * k * weak,
     axis: dot(tumble, tumble) > 1e-6 ? normalize(tumble) : flat(frame.fwd),
     strength: k * weak,
+    weakened: weak < 1,
   };
 }

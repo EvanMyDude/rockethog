@@ -97,6 +97,10 @@ export function createVehicle(RAPIER, world, pose, tuning) {
     if (airborne()) {
       const tFwd = flat(ctx.frame.fwd), tRight = flat(ctx.frame.right);
       let push = scale(tRight, clamp(intent.steer, -1, 1) * air.drift);
+      // The track may bend while the buggy is in the air. Follow the bend for
+      // free, up to a limit, so a blast on a gentle curve is as fair as one on a straight.
+      const along = dot(v, tFwd);
+      push = addScaled(push, tRight, clamp(along * along * (ctx.frame.curve ?? 0), -air.follow, air.follow));
       if (!ctx.pitchKeys) {
         if (intent.throttle > 0) push = addScaled(push, tFwd, air.ease * intent.throttle);
         if (intent.throttle < 0 && Math.hypot(v.x, v.z) > 1) push = addScaled(push, flat(v), air.brake * intent.throttle);

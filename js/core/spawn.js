@@ -1,0 +1,53 @@
+// Where gunners stand. Each chunk of track gets its own seeded stream, so the
+// same seed always puts the same gunners in the same places, whatever order
+// chunks are built in.
+
+import { mulberry32, deriveSeed } from './rng.js';
+import { frameAt } from './track.js';
+import { addScaled, flat, UP } from './vec.js';
+import { RULES } from './generator.js';
+
+export const SPAWN = Object.freeze({
+  quietStart: RULES.intro + 60,     // no gunner before this distance
+  sideMin: 8, sideMax: 18,          // metres beyond the edge of the track
+  liftMin: 2, liftMax: 6,           // metres above the track, so rockets come down onto the deck
+  clearance: 9,                     // a platform is never this close to any other part of the track
+  search: 220,
+});
+
+// Returns [{ id, s, side, p, muzzle }] for chunk k.
+export function gunnersForChunk(track, k, seed, tuning, difficulty) {
+  const { frames, ds } = track;
+  const chunkLength = tuning.track.chunkFrames * ds;
+  const s0 = k * chunkLength;
+  track.ensure?.(s0 + chunkLength + SPAWN.search);
+  const rand = mulberry32(deriveSeed(seed, `spawn:${k}`));
+  const want = difficulty(frameAt(frames, s0, ds).p.y).gunnersPerChunk;
+  const count = Math.floor(want) + (rand() < want % 1 ? 1 : 0);
+  const out = [];
+  for (let n = 0; n < count; n++) {
+    const s = s0 + rand() * chunkLength;
+    const side = rand() < 0.5 ? -1 : 1;
+    const out1 = SPAWN.sideMin + rand() * (SPAWN.sideMax - SPAWN.sideMin);
+    const lift = SPAWN.liftMin + rand() * (SPAWN.liftMax - SPAWN.liftMin);
+    if (s < SPAWN.quietStart) continue;
+    const f = frameAt(frames, s, ds);
+    if (f.gap) continue;
+    const p = addScaled(addScaled(f.p, flat(f.right), side * (f.width / 2 + out1)), UP, lift);
+    if (!clear(track, p, s)) continue;
+    out.push({ id: `${k}:${n}`, s, side, p, muzzle: addScaled(p, UP, 1.9) });
+  }
+  return out;
+}
+
+// True when no other stretch of track passes close to the platform.
+function clear(track, p, s) {
+  const { frames, ds } = track;
+  const lo = Math.max(0, Math.floor((s - SPAWN.search) / ds)), hi = Math.min(frames.length - 1, Math.ceil((s + SPAWN.search) / ds));
+  for (let i = lo; i <= hi; i += 4) {
+    if (Math.abs(i * ds - s) < 25) continue;                    // its own stretch of track
+    const q = frames[i].p;
+    if (Math.hypot(q.x - p.x, q.z - p.z) < SPAWN.clearance && Math.abs(q.y - p.y) < 8) return false;
+  }
+  return true;
+}

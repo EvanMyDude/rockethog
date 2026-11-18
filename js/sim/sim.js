@@ -6,39 +6,65 @@ import { buildChunk, chunkIndexAt } from '../core/chunks.js';
 import { frameAt, nearestOnTrack } from '../core/track.js';
 import { blastDeltaV } from '../core/blast.js';
 import { predictLanding } from '../core/flight.js';
-import { newBoost, stepBoost, unlockBoost, canBoost } from '../core/boost.js';
-import { addScaled, sub, len, normalize, qFromBasis, finite3 } from '../core/vec.js';
+import { newBoost, stepBoost, unlockBoost, creditBoost, canBoost } from '../core/boost.js';
+import { difficultyAt } from '../core/difficulty.js';
+import { tierAt, tierIndexAt } from '../core/tiers.js';
+import { gunnersForChunk } from '../core/spawn.js';
+import { newGunner, stepGunner } from '../core/enemy.js';
+import { newRocket, stepRocket } from '../core/rockets.js';
+import { mulberry32, deriveSeed } from '../core/rng.js';
+import { addScaled, sub, len, dist, normalize, clamp, qFromBasis, finite3 } from '../core/vec.js';
 import { createWorld, addChunk, removeChunk, castTrack } from './world.js';
 import { createVehicle } from './vehicle.js';
 
 const RIDE_HEIGHT = 1.15;      // body centre above the deck when placed on the track
+export const QUIET_START = 3;  // seconds after the buggy first moves before anyone may aim
+export const QUIET_HOP = 2;    // and after a free hop back onto the wheels
+const NEAR_MISS = 1.8;         // a blast within this many radii, but out of range, is a near miss
 
 export function poseOnTrack(track, s, lift = RIDE_HEIGHT) {
   const f = frameAt(track.frames, s, track.ds);
   return { p: addScaled(f.p, f.up, lift), q: qFromBasis(f.fwd, f.up, f.right), frame: f };
 }
 
-// track = { frames, ds, ensure? }: a track builder or an endless track.
+// track = { frames, ds, ensure?, seed?, gateS? }: a track builder or an endless track.
 // hooks = { chunkAdded(chunk), chunkRemoved(chunk) } let the renderer follow the colliders.
+// options: freeBoost (boost always on, never drains), gunners (default: only on endless tracks), pitchKeys.
 export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hooks = {} }) {
   const world = createWorld(RAPIER, tuning);
+  const endless = typeof track.ensure === 'function';
   const sim = {
     RAPIER, tuning, track, world, hooks,
+    seed: track.seed ?? 0,
+    difficulty: endless ? difficultyAt : null,
     chunks: new Map(),
-    tick: 0, state: 'playing',
+    tick: 0, time: 0, state: 'playing',
     sCur: startS, sMax: startS,
     near: null, landing: null, car: null,
-    blasts: [], stuckFor: 0,
-    // freeBoost: boost always available and never drains (the test track).
-    options: { freeBoost: false, pitchKeys: false, ...options },
+    gravity: tuning.gravity,
+    blasts: [], stuckFor: 0, movedAt: null, graceUntil: 0,
+    gunners: new Map(),              // chunk index -> gunners standing beside it
+    rockets: [], nextRocket: 1,
+    scheduled: new Map(),            // claim key -> the time that shot will land
+    nextClaim: 1,
+    aimRand: mulberry32(deriveSeed(track.seed ?? 0, 'aim')),
+    tier: 0,
+    options: { freeBoost: false, pitchKeys: false, gunners: endless, ...options },
     boost: newBoost(track.gateS === 0),
-    counters: { blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0 },
+    counters: {
+      blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0, nearMisses: 0,
+      rocketsFired: 0, hits: 0,
+      fullAirBlasts: 0, noFireShots: 0, behindShots: 0, earlyShots: 0,     // fairness: all must stay at zero
+    },
   };
   syncChunks(sim, Infinity);
   world.step();                                  // ray casts only see colliders after a step
   sim.vehicle = createVehicle(RAPIER, world, poseOnTrack(track, startS), tuning);
   settle(sim);
   refresh(sim);
+  sim.gravity = tuning.gravity * tierAt(heightReached(sim)).gravity;
+  world.gravity = { x: 0, y: -sim.gravity, z: 0 };
+  sim.tier = tierIndexAt(heightReached(sim));
   return sim;
 }
 
@@ -63,13 +89,19 @@ function syncChunks(sim, maxBuilds) {
     const chunk = buildChunk(track.frames, k, tuning);
     if (!chunk) break;
     chunks.set(k, { chunk, handles: addChunk(sim.RAPIER, sim.world, chunk) });
+    if (sim.options.gunners) {
+      const stand = gunnersForChunk(track, k, sim.seed, tuning, sim.difficulty ?? difficultyAt);
+      sim.gunners.set(k, stand.map((g) => newGunner(g, sim.aimRand() * 1.5)));
+    }
     built++;
-    sim.hooks.chunkAdded?.(chunk);
+    sim.hooks.chunkAdded?.(chunk, sim.gunners.get(k) ?? []);
   }
   for (const [k, entry] of chunks) {
     if (k >= first) continue;
     removeChunk(sim.world, entry.handles);
     chunks.delete(k);
+    for (const g of sim.gunners.get(k) ?? []) if (g.phase === 'aim') sim.scheduled.delete(g.claim);
+    sim.gunners.delete(k);
     sim.hooks.chunkRemoved?.(entry.chunk);
   }
 }
@@ -111,22 +143,91 @@ function castSegment(sim) {
   };
 }
 
+// The numbers in force where the buggy is now.
+export const difficultyNow = (sim) => (sim.difficulty ? sim.difficulty(sim.near.frame.p.y) : null);
+
+// True when the buggy is in the air and its current path misses the track.
+export const isFalling = (sim) => !!(sim.car.airborne && sim.landing && !sim.landing.hit);
+const lostBelow = (sim) => isFalling(sim) && sim.car.p.y < sim.near.frame.p.y - 2;
+
+// Gunners wind up and fire; rockets fly and go off.
+function stepGunners(sim, events, d, dt) {
+  const { tuning, track } = sim;
+  const quiet = sim.movedAt === null || sim.time - sim.movedAt < QUIET_START || sim.time < sim.graceUntil || lostBelow(sim);
+  const director = {
+    canStart: (when) => {
+      if (sim.scheduled.size >= d.rocketCap) return false;
+      for (const t of sim.scheduled.values()) if (Math.abs(t - when) < d.impactGap) return false;
+      return true;
+    },
+    claim: (when) => { const key = sim.nextClaim++; sim.scheduled.set(key, when); return key; },
+    release: (key) => sim.scheduled.delete(key),
+  };
+  const ctx = {
+    car: { s: sim.near.s, speed: Math.max(0, sim.car.speed) }, track, d, rand: sim.aimRand,
+    topSpeed: sim.boost.unlocked || sim.options.freeBoost ? tuning.car.boostSpeed : tuning.car.topSpeed,
+    airFollow: tuning.air.follow, quiet, director, now: sim.time,
+  };
+  for (const group of sim.gunners.values()) {
+    for (const g of group) {
+      for (const e of stepGunner(g, ctx, dt)) {
+        if (e.type === 'fire') {
+          const rocket = newRocket(sim.nextRocket++, g.id, e.from, e.target, e.flight, e.normal);
+          rocket.claim = e.claim;
+          sim.rockets.push(rocket);
+          sim.counters.rocketsFired++;
+          if (frameAt(track.frames, e.sAim, track.ds).noFire) sim.counters.noFireShots++;
+          if (g.s < sim.near.s) sim.counters.behindShots++;
+          if (sim.movedAt === null || sim.time - sim.movedAt < QUIET_START) sim.counters.earlyShots++;
+          events.push({ ...e, rocket: rocket.id });
+        } else {
+          events.push(e);
+        }
+      }
+    }
+  }
+  const world = { castSegment: castSegment(sim), car: { com: sim.car.com, v: sim.car.v } };
+  for (let i = sim.rockets.length - 1; i >= 0; i--) {
+    const r = sim.rockets[i];
+    const end = stepRocket(r, dt, world);
+    if (!end) continue;
+    sim.rockets.splice(i, 1);
+    sim.scheduled.delete(r.claim);
+    events.push({ type: 'rocketEnd', rocket: r.id, gunner: r.gunnerId, reason: end.reason, p: end.point });
+    if (end.reason !== 'spent') sim.blasts.push({ p: end.point, rocket: r.id });
+  }
+}
+
 export function stepSim(sim, intent) {
   const events = [];
-  if (sim.state === 'dead') return events;
+  if (sim.state !== 'playing') return events;
   const { tuning, vehicle, world } = sim;
   const dt = tuning.dt;
+  const d = difficultyNow(sim);
 
-  // 3. Blasts (gunners and rockets come before this in a later phase).
+  // 1-2. Gunners and rockets.
+  if (sim.options.gunners && d) stepGunners(sim, events, d, dt);
+
+  // 3. Blasts.
   for (const blast of sim.blasts) {
     const hit = vehicle.collider.projectPoint(blast.p, true);
     const car = { com: sim.car.com, hitPoint: hit?.point, airborneFor: sim.car.airborneFor, groundedFor: sim.car.groundedFor };
-    const dv = blastDeltaV(blast, car, sim.near.frame, { ...tuning.blast, gravity: tuning.gravity, airDrift: tuning.air.drift });
-    events.push({ type: 'blast', p: blast.p, strength: dv?.strength ?? 0 });
-    if (!dv) continue;
+    const t = { ...tuning.blast, latK: d?.latK ?? tuning.blast.latK, gravity: sim.gravity, airDrift: tuning.air.drift };
+    const dv = blastDeltaV(blast, car, sim.near.frame, t);
+    events.push({ type: 'blast', p: blast.p, strength: dv?.strength ?? 0, rocket: blast.rocket ?? null });
+    if (!dv) {
+      if (dist(blast.p, car.hitPoint ?? car.com) < tuning.blast.radius * NEAR_MISS) {
+        sim.counters.nearMisses++;
+        sim.boost = creditBoost(sim.boost, tuning.boost.nearMiss);
+        events.push({ type: 'nearMiss', p: blast.p });
+      }
+      continue;
+    }
     vehicle.applyBlast(dv, sim.near.frame);
     sim.counters.blasts++;
-    if (dv.strength < 1 && (car.airborneFor > 0.15 || car.groundedFor < tuning.blast.settleTime)) sim.counters.weakBlasts++;
+    if (blast.rocket) sim.counters.hits++;
+    if (dv.weakened) sim.counters.weakBlasts++;
+    else if (car.airborneFor > 0.15) sim.counters.fullAirBlasts++;
   }
   sim.blasts.length = 0;
 
@@ -142,34 +243,46 @@ export function stepSim(sim, intent) {
   world.step();
   vehicle.afterStep(dt);
   sim.tick++;
+  sim.time = sim.tick * dt;
 
   // 6. Read back.
   refresh(sim);
   const car = sim.car;
   if (!finite3(car.p) || !finite3(car.v)) {
     sim.state = 'dead';
-    events.push({ type: 'dead', reason: 'broken' });
+    events.push({ type: 'dead', reason: 'broken', height: heightReached(sim) });
     return events;
   }
+  if (sim.movedAt === null && Math.abs(car.speed) > 1) sim.movedAt = sim.time;
   if (wasAirborne && !car.airborne) {
     sim.counters.landings++;
     events.push({ type: 'land', speed: len(car.v), upDot: car.upDot });
   }
   if (car.airborne) {
-    if (sim.tick % 2 === 0 || !sim.landing) sim.landing = predictLanding(car.com, car.v, tuning.gravity, castSegment(sim));
+    if (sim.tick % 2 === 0 || !sim.landing) sim.landing = predictLanding(car.com, car.v, sim.gravity, castSegment(sim));
   } else {
     sim.landing = null;
   }
 
   // Boost: the gate unlocks it; pads refill it; using it drains it.
+  const grounded = car.wheelsDown >= 2;
   if (!sim.options.freeBoost) {
     const gateS = sim.track.gateS;
     if (!sim.boost.unlocked && gateS != null && sim.sCur >= gateS) {
       sim.boost = unlockBoost(sim.boost);
       events.push({ type: 'boostUnlocked', s: gateS });
     }
-    const grounded = car.wheelsDown >= 2;
     sim.boost = stepBoost(sim.boost, { using: car.boosting, airborne: car.airborne, grounded, onPad: grounded && sim.near.frame.boostPad }, dt, tuning.boost);
+  }
+
+  // Tier: a property of the height reached. Gravity only changes with wheels on the ground, and gently.
+  const height = heightReached(sim);
+  const tier = tierIndexAt(height);
+  if (tier !== sim.tier) { sim.tier = tier; events.push({ type: 'tier', index: tier, height }); }
+  const wantG = tuning.gravity * tierAt(height).gravity;
+  if (grounded && wantG !== sim.gravity) {
+    sim.gravity += clamp(wantG - sim.gravity, -tuning.gravity * 0.1 * dt, tuning.gravity * 0.1 * dt);
+    world.gravity = { x: 0, y: -sim.gravity, z: 0 };
   }
 
   // Stuck or upside down on the track: a free hop back onto the wheels.
@@ -178,16 +291,17 @@ export function stepSim(sim, intent) {
   if (sim.stuckFor > tuning.unstuck.after) {
     sim.stuckFor = 0;
     let s = sim.near.s;
-    for (let n = 0; n < 200 && frameAt(sim.track.frames, s, sim.track.ds).gap; n++) s += sim.track.ds;
+    for (let n = 0; n < 400 && frameAt(sim.track.frames, s, sim.track.ds).gap; n++) s += sim.track.ds;
     vehicle.reset(poseOnTrack(sim.track, s, RIDE_HEIGHT + tuning.unstuck.hop));
     sim.counters.unstuck++;
+    sim.graceUntil = sim.time + QUIET_HOP;
     events.push({ type: 'unstuck', s });
   }
 
   const below = sim.near.frame.p.y - car.p.y;
   if (below > tuning.track.fallDepth) {
     sim.state = 'dead';
-    events.push({ type: 'dead', reason: 'fell', height: heightReached(sim) });
+    events.push({ type: 'dead', reason: 'fell', height });
   }
 
   // 7. Track colliders for the next step.
@@ -198,8 +312,12 @@ export function stepSim(sim, intent) {
 // Height is the height of the track at the furthest point reached, so being blasted upward never counts.
 export const heightReached = (sim) => frameAt(sim.track.frames, sim.sMax, sim.track.ds).p.y;
 
-// True when the buggy is in the air and its current path misses the track.
-export const isFalling = (sim) => !!(sim.car.airborne && sim.landing && !sim.landing.hit);
+// Every gunner currently standing, for drawing.
+export function gunnerList(sim) {
+  const out = [];
+  for (const group of sim.gunners.values()) for (const g of group) out.push(g);
+  return out;
+}
 
 export function teleport(sim, s, speed = 0) {
   sim.sCur = s;
@@ -219,7 +337,9 @@ export function teleport(sim, s, speed = 0) {
 export function disposeSim(sim) {
   sim.vehicle.dispose();
   sim.chunks.clear();
+  sim.gunners.clear();
+  sim.rockets.length = 0;
+  sim.scheduled.clear();
   sim.world.free();
   sim.state = 'disposed';
 }
-

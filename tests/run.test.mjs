@@ -12,7 +12,7 @@ import { rapier, idle } from './helpers.mjs';
 
 const RAPIER = await rapier();
 const ds = TUNING.track.ds;
-const simOn = (seed, startHeight = 0) => createSim({ RAPIER, track: createEndlessTrack(seed, { tuning: TUNING, startHeight }), tuning: TUNING });
+const simOn = (seed, startHeight = 0, options = { gunners: false }) => createSim({ RAPIER, track: createEndlessTrack(seed, { tuning: TUNING, startHeight }), tuning: TUNING, options });
 
 test('the run state machine: title, play, pause, die, restart', () => {
   let run = newRun();

@@ -57,6 +57,7 @@ export const TUNING = Object.freeze({
 
   air: Object.freeze({
     drift: 9,                 // A / D sideways push, m/s²
+    follow: 12,               // most sideways pull given for free to follow a bend of the track while airborne
     brake: 6,
     ease: 3,
     thrust: 14,               // boost in the air, m/s² along the nose
