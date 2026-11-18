@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rocket",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["tools/serve.py", "8138"],
+      "port": 8138
+    }
+  ]
+}

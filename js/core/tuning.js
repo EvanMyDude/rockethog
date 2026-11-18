@@ -1,0 +1,95 @@
+// Every tunable number in the game lives here. Units are metres, seconds,
+// kilograms and radians unless a name says otherwise.
+
+const deg = (d) => (d * Math.PI) / 180;
+
+export const TUNING = Object.freeze({
+  dt: 1 / 60,
+  maxStepsPerFrame: 5,
+  gravity: 20,
+
+  track: Object.freeze({
+    ds: 0.5,                 // spacing between centreline frames
+    chunkFrames: 80,         // 40 m of track per collider
+    thickness: 1.2,
+    easeLength: 8,           // distance over which a new piece's curve, slope, bank and width blend in
+    railHeight: 0.7,
+    railThickness: 0.3,
+    keepAhead: 240,
+    keepBehind: 80,
+    fallDepth: 25,           // this far below the track ends the run
+  }),
+
+  car: Object.freeze({
+    mass: 800,
+    half: Object.freeze({ x: 1.7, y: 0.3, z: 0.85 }),   // rounded box half-sizes before the rounding
+    round: 0.15,
+    comDrop: 0.35,                                      // centre of mass sits this far below the box centre
+    inertia: Object.freeze({ x: 520, y: 1180, z: 980 }), // roll, yaw, pitch
+    bellyFriction: 0.05,
+    wheelX: 1.25,
+    wheelZ: 0.95,
+    wheelY: -0.1,
+    wheelRadius: 0.55,
+    suspRest: 0.5,
+    suspTravel: 0.45,
+    suspStiffness: 50,
+    suspCompression: 5.0,
+    suspRelaxation: 6.5,
+    suspMaxForce: 60000,
+    frictionSlip: 1.5,
+    sideStiffness: 1.0,
+    engineAccel: 13,          // m/s² at a standstill, tapering to zero at the speed cap
+    brakeDecel: 22,
+    rollDecel: 1.2,           // coasting slowdown; the controller itself has none
+    reverseAccel: 7,
+    topSpeed: 28,
+    boostSpeed: 40,
+    boostAccel: 16,
+    reverseSpeed: 8,
+    hardCap: 60,
+    steerSlow: deg(30),
+    steerFast: deg(6),
+    steerRate: 3.2,           // how fast the wheels swing, rad/s
+    gripReturn: 0.2,          // seconds for side grip to come back after touchdown
+    gripCut: 0.12,            // seconds of weak grip after a blast so a side hit is not swallowed
+  }),
+
+  air: Object.freeze({
+    drift: 9,                 // A / D sideways push, m/s²
+    brake: 6,
+    ease: 3,
+    thrust: 14,               // boost in the air, m/s² along the nose
+    thrustLift: 5,
+    airborneAfter: 0.1,       // fewer than two wheels down for this long counts as airborne
+    freeTumble: 0.3,          // seconds after a blast before the levelling assist starts
+    assistRamp: 0.35,
+    levelGain: 30,
+    levelDamp: 8,
+    yawGain: 36,
+    lean: deg(15),
+    maxSpin: 7,
+  }),
+
+  blast: Object.freeze({
+    radius: 9,
+    peakUp: 16,
+    peakAlong: 5,
+    peakLat: 8,
+    peakSpin: 5,
+    chainScale: 0.25,         // strength of a hit taken while airborne or just landed
+    settleTime: 0.7,
+    latK: 0.5,                // share of the cancellable sideways push that is allowed (0.5 early, 0.9 late)
+  }),
+
+  unstuck: Object.freeze({ speed: 0.5, after: 1.5, hop: 1.4 }),
+
+  camera: Object.freeze({
+    back: 9.5, up: 4.2, lookAhead: 8, airBack: 5, airUp: 3.5,
+    fov: 62, fovSpeed: 14, fovBoost: 8, stiffness: 5.5,
+  }),
+});
+
+// Collision groups, as Rapier's packed 16-bit membership and 16-bit filter.
+export const GROUP = Object.freeze({ TRACK: 0x0001, RAIL: 0x0002, CHASSIS: 0x0004 });
+export const groups = (member, filter = 0xffff) => ((member << 16) | filter) >>> 0;
