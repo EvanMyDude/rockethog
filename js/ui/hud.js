@@ -5,9 +5,10 @@ const ARROWS = 6;
 
 export function createHud() {
   const el = {};
-  for (const id of ['hud', 'tier', 'boost', 'boostFill', 'arrows', 'banner', 'hint', 'title', 'results', 'boot',
+  for (const id of ['hud', 'tier', 'boost', 'boostFill', 'blast', 'blastFill', 'arrows', 'banner', 'hint', 'title', 'pause', 'pauseKeys', 'keyList', 'results', 'boot',
     'height', 'best', 'speed', 'eggs', 'titleBest', 'titleEggs', 'resultHead', 'resultHeight', 'resultBest', 'resultStats',
     'resultUnlocks', 'resultSeed']) el[id] = $(id);
+  el.pauseKeys.innerHTML = el.keyList.innerHTML;          // the pause screen lists the same controls as the title
   const arrows = [];
   for (let i = 0; i < ARROWS; i++) {
     const a = document.createElement('div');
@@ -28,9 +29,11 @@ export function createHud() {
     show(phase) {
       el.title.hidden = phase !== 'title';
       el.results.hidden = phase !== 'dead';
+      el.pause.hidden = phase !== 'paused';
       const play = phase === 'playing' || phase === 'paused';
       el.hud.hidden = !play;
       el.tier.hidden = !play;
+      el.blast.hidden = !play;
       if (!play) { el.boost.hidden = true; for (const a of arrows) a.hidden = true; el.hint.hidden = true; }
     },
     title({ best, eggs }) { text('titleBest', String(Math.round(best))); text('titleEggs', String(eggs)); },
@@ -58,6 +61,14 @@ export function createHud() {
       if (last.boostW !== w) { last.boostW = w; el.boostFill.style.transform = `scaleX(${boost.level})`; }
       el.boost.classList.toggle('prompt', prompt);
       el.boost.classList.toggle('empty', boost.level <= 0.01);
+    },
+    // charge 0..1: how far the player's own blast has recharged.
+    blast(charge) {
+      const w = Math.round(charge * 50);
+      if (last.blastW === w) return;
+      last.blastW = w;
+      el.blastFill.style.transform = `scaleX(${charge})`;
+      el.blast.classList.toggle('cooling', charge < 1);
     },
     // list of { x, y, angle } in CSS pixels and radians, for rockets that are off the screen.
     arrows(list) {

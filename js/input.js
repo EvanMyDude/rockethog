@@ -21,8 +21,8 @@ export function createInput({ onCommand, onBlur, onKey }) {
   window.addEventListener('blur', drop);
   document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
 
-  // Gamepad buttons that act once per press: Start pauses or starts, Y honks, Back restarts.
-  const PAD_COMMANDS = { 9: 'padStart', 3: 'horn', 8: 'restart' };
+  // Gamepad buttons that act once per press: Start pauses or starts, X blasts, Y honks, Back restarts.
+  const PAD_COMMANDS = { 9: 'padStart', 2: 'blast', 3: 'horn', 8: 'restart' };
   const padDown = new Set();
   function pad() {
     const p = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.connected);

@@ -6,6 +6,7 @@
 import { sub, dot, dist, cross, normalize, flat, clamp, UP } from './vec.js';
 
 // blast = { p }                          where the rocket went off
+// blast = { p, self? }                   self: the player's own blast, always full strength
 // car   = { com, hitPoint?, airborneFor, groundedFor }
 // frame = the track frame near the buggy
 // t     = tuning.blast, plus { gravity, airDrift }
@@ -13,7 +14,7 @@ import { sub, dot, dist, cross, normalize, flat, clamp, UP } from './vec.js';
 export function blastDeltaV(blast, car, frame, t) {
   const k = 1 - dist(blast.p, car.hitPoint ?? car.com) / t.radius;       // linear falloff
   if (k <= 0) return null;
-  const weak = car.airborneFor > 0.15 || car.groundedFor < t.settleTime ? t.chainScale : 1;
+  const weak = !blast.self && (car.airborneFor > 0.15 || car.groundedFor < t.settleTime) ? t.chainScale : 1;
   const away3 = sub(car.com, blast.p);
   const away = flat(away3);
   const up = t.peakUp * k * weak;

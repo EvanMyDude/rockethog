@@ -11,7 +11,7 @@ import { createEndlessTrack } from './core/generator.js';
 import { TIERS, tierLabel } from './core/tiers.js';
 import { newRun, runStep } from './core/run.js';
 import { grantEgg, cycleSlot, lookOf } from './core/unlocks.js';
-import { createSim, stepSim, disposeSim, blastBeside, teleport, heightReached, isFalling, gunnerList } from './sim/sim.js';
+import { createSim, stepSim, disposeSim, blastBeside, selfBlast, selfBlastCharge, teleport, heightReached, isFalling, gunnerList } from './sim/sim.js';
 import { autopilot } from './sim/autopilot.js';
 import { createScene } from './render/scene.js';
 import { createTrackRenderer } from './render/trackMesh.js';
@@ -38,7 +38,7 @@ try {
 }
 
 // URL switches: ?seed=7 fixes the track, ?tier=3 or ?h=400 starts higher up,
-// ?fresh ignores the save, ?test loads the hand-written feel track, ?dev turns on the test keys.
+// ?fresh ignores the save, ?test loads the hand-written feel track, ?dev turns on the V test key.
 const testMode = params.has('test');
 const dev = testMode || params.has('dev');
 const fresh = params.has('fresh');
@@ -129,8 +129,6 @@ function setPhase(event) {
   if (run.phase === before && event.type !== 'restart') return;
   hud.show(run.phase);
   audio.pause(run.phase === 'paused');
-  if (run.phase === 'paused') hud.banner('Paused\nPress P to carry on', '', Infinity);
-  else if (before === 'paused') hud.clearBanner();
   if (run.phase === 'title') { hud.title(save); garage.render(save); }
   last = performance.now();              // never try to catch up on time spent paused
   acc = 0;
@@ -159,7 +157,7 @@ const input = createInput({
     else if (command === 'pause') setPhase({ type: 'pause' });
     else if (command === 'mute') audio.setMuted(!audio.muted);
     else if (command === 'horn') audio.horn(lookOf(save).horn);
-    else if (dev && command === 'blast') blastBeside(sim, (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2.5), -1 + Math.random() * 2);
+    else if (command === 'blast' && run.phase === 'playing') selfBlast(sim);
     else if (dev && command === 'variant') { pitchKeys = !pitchKeys; sim.options.pitchKeys = pitchKeys; hud.hint(`Air control: <b>${pitchKeys ? 'pitch' : 'drift'}</b>`, 2); }
   },
   onBlur() { setPhase({ type: 'blur' }); },
@@ -178,7 +176,7 @@ function handle(events) {
         chase.kick(0.35 + e.strength);
         if (e.strength > 0 && e.rocket && sim.tier >= 3) gunnerRenderer.cheer(lastShooter.get(e.rocket));     // Golden Hour: they dance
         lastShooter.delete(e.rocket);
-        if (e.strength > 0 && !hinted && save.runs < 3) { hinted = true; hud.hint('<b>A / D</b> drift back over the track. Land on the ring.', 4.5); }
+        if (e.strength > 0 && !e.self && !hinted && save.runs < 3) { hinted = true; hud.hint('<b>A / D</b> drift back over the track. Land on the ring.', 4.5); }
         break;
       case 'nearMiss': audio.nearMiss(); if (sim.boost.unlocked) hud.hint('Near miss: boost topped up', 1.4); break;
       case 'land': chase.kick(Math.min(0.5, e.speed * 0.012)); audio.thud(Math.min(1, e.speed / 30)); break;
@@ -300,6 +298,7 @@ function draw(real, now) {
   if (live || run.phase === 'paused') {
     hud.boost(testMode ? { unlocked: true, level: 1 } : sim.boost, boostPrompt);
     hud.arrows(live ? rocketArrows() : []);
+    hud.blast(selfBlastCharge(sim));
   }
   hud.tick(now);
   if (!live) input.intent();                           // keeps gamepad buttons heard on the title and results screens

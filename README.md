@@ -38,6 +38,7 @@ npm run tune
 | S / ↓ | Brake, then reverse | Air brake |
 | A D / ← → | Steer | Drift sideways (the main way to save a landing) |
 | Shift or Space | Boost, once the gate has granted it | Thruster along the nose, drains twice as fast |
+| B | Blast yourself: a last-ditch kick up and back toward the middle of the track. Full strength even in mid-air; recharges in 3 s | same |
 | H | Horn | same |
 | Enter | Start, or go again | |
 | R / T | Restart at once / back to the title | |
@@ -45,7 +46,9 @@ npm run tune
 | 1 to 6 | On the title screen: step through what you own for each garage slot | |
 
 Gamepad: left stick steers, right trigger drives, left trigger brakes, A or
-the right bumper boosts, Y honks, Start pauses.
+the right bumper boosts, X blasts, Y honks, Start pauses.
+
+The pause screen lists the same controls as the title screen.
 
 ## How it plays
 
@@ -60,8 +63,9 @@ the right bumper boosts, Y honks, Start pauses.
 - **Boost is earned every run.** A glowing gate about 60 m up grants it. Straight
   after is a hill too steep to climb without boost: fail it and you roll back,
   you do not die. Later, some jumps need boost; each has a blue refill pad.
-- **Eggs** glow at the edge of the track and in the arc of jumps. Each unlocks
-  the next cosmetic for the tier it was found in, saved at once.
+- **Eggs** glow at the edge of the track and in the arc of jumps, from the gate
+  onward (an egg refills the boost, so there are none while boost is locked).
+  Each unlocks the next cosmetic for the tier it was found in, saved at once.
 - **Tiers:** Foothills, The Gate (60 m), Cloud Deck (180 m), Golden Hour
   (320 m), Aurora (500 m), Starfield (720 m), Orbit (1000 m), then "Beyond".
 
@@ -91,8 +95,8 @@ the right bumper boosts, Y honks, Start pauses.
 
 URL: `?seed=7` fixes the track, `?tier=3` or `?h=400` starts higher up,
 `?fresh` ignores the save, `?auto` lets the autopilot drive, `?go` skips the
-title, `?test` loads the hand-written feel track, `?dev` turns on **B** (blast
-me) and **V** (switch W / S to nose-down / nose-up in the air).
+title, `?test` loads the hand-written feel track, `?dev` turns on **V** (switch
+W / S to nose-down / nose-up in the air).
 
 Console, as `window.__rr`:
 

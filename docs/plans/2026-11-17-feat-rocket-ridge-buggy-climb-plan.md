@@ -54,6 +54,15 @@ Changes from the plan made while building:
 - Not built: the visible crumble before track is removed, chevrons before jumps, trimming of
   old frames from memory.
 
+From Evan's first playtest (2026-11-17):
+
+- **No eggs before the gate.** An egg is a boost refill, so none appear while boost is locked.
+- **B is a real control, not a test key**: the player's own blast, set off just below the buggy
+  on the side it has strayed to, so it is thrown up and back toward the middle. It is full
+  strength even in mid-air (rocket hits in mid-air stay at a quarter), recharges in 3 s, and
+  has its own small meter. It is not counted in the fairness counters.
+- **The pause screen lists the controls**, the same list as the title screen, and both list B.
+
 ## What gets built
 
 ### The run

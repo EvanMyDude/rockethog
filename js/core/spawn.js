@@ -54,7 +54,7 @@ function clear(track, p, s) {
 }
 
 // Eggs: glowing pickups on risky spots that still have a way back. Either at
-// the very edge of the deck, or hanging in the arc of a jump.
+// the very edge of the deck, or hanging in the arc of a jump. Only past the gate.
 // Returns [{ id, s, p, tier }] for chunk k.
 export function eggsForChunk(track, k, seed, tuning, difficulty) {
   const { frames, ds } = track;
@@ -78,6 +78,9 @@ export function eggsForChunk(track, k, seed, tuning, difficulty) {
     s = f.s;
     p = addScaled(addScaled(f.p, f.right, side * (f.width / 2 - EGG.fromEdge)), f.up, EGG.aboveDeck);
   }
+  // An egg refills the boost, so there are none until the gate has granted it.
+  // (gateS is null while the gate is still ahead, and 0 on a run that starts above it.)
+  if (track.gateS === null || s <= (track.gateS ?? -1)) return [];
   return [{ id: `egg:${k}`, s, p, tier: tierIndexAt(p.y) }];
 }
 

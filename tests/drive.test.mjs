@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { TUNING } from '../js/core/tuning.js';
 import { mulberry32 } from '../js/core/rng.js';
 import { buildTestTrack, pieceStart } from '../js/core/testTrack.js';
-import { createSim, stepSim, disposeSim, blastBeside, teleport, heightReached, poseOnTrack } from '../js/sim/sim.js';
+import { createSim, stepSim, disposeSim, blastBeside, selfBlast, selfBlastCharge, teleport, heightReached, poseOnTrack } from '../js/sim/sim.js';
 import { autopilot } from '../js/sim/autopilot.js';
 import { blastSurvival, withBlast } from '../js/sim/trials.js';
 import { rapier, flatTrack, idle } from './helpers.mjs';
@@ -193,4 +193,63 @@ test('skill matters: a player who cancels drift survives blasts that a hands-off
   assert.ok(none.rate <= 0.4, `hands-off player survived ${none.rate}`);
   const early = blastSurvival(RAPIER, TUNING, mulberry32(3), 40, { width: 9, policy: 'good' });
   assert.ok(early.rate >= 0.99, `early good player survived ${early.rate}`);
+});
+
+test('the player\'s own blast is full strength even in mid-air, and then has to recharge', () => {
+  const sim = fresh();
+  run(sim, 60 * 3, idle({ throttle: 1 }));
+  assert.equal(selfBlastCharge(sim), 1);
+  assert.equal(selfBlast(sim), true);
+  stepSim(sim, idle());
+  const first = sim.car.v.y;
+  assert.ok(first > 8, `kicked up at ${first} m/s`);
+  assert.equal(selfBlast(sim), false, 'not again straight away');
+  assert.ok(selfBlastCharge(sim) < 0.1);
+  run(sim, 30, idle());
+  assert.ok(sim.car.airborne, 'still in the air half a second later');
+  assert.equal(selfBlast(sim), false);
+  run(sim, Math.round(TUNING.selfBlast.cooldown * 60), idle());
+  // In the air again: get there with a second blast once recharged, then check a third is refused but a rocket-style blast would be weak.
+  assert.equal(selfBlast(sim), true);
+  run(sim, 20, idle());
+  const before = sim.car.v.y;
+  sim.selfBlastAt = -Infinity;                       // pretend it has recharged while still airborne
+  assert.ok(sim.car.airborne);
+  assert.equal(selfBlast(sim), true);
+  stepSim(sim, idle());
+  assert.ok(sim.car.v.y - before > 0.8 * first, `mid-air kick ${sim.car.v.y - before} against ${first} on the ground`);
+  assert.equal(sim.counters.selfBlasts, 3);
+  assert.equal(sim.counters.fullAirBlasts, 0, 'the player\'s own blast is not counted as an unfair one');
+  assert.equal(sim.counters.weakBlasts, 0);
+  disposeSim(sim);
+});
+
+test('the player\'s own blast throws a buggy that has strayed to one side back toward the middle', () => {
+  for (const side of [1, -1]) {
+    const sim = fresh();
+    run(sim, 60 * 3, idle({ throttle: 1 }));
+    const pose = sim.vehicle.read();
+    sim.vehicle.reset({ p: { x: pose.p.x, y: pose.p.y, z: pose.p.z + side * 4 }, q: pose.q }, pose.v);
+    run(sim, 20, idle({ throttle: 1 }));
+    assert.ok(sim.near.lateral * side > 3);
+    selfBlast(sim);
+    stepSim(sim, idle());
+    assert.ok(sim.car.v.z * side < -1, `on the ${side > 0 ? 'right' : 'left'}: sideways speed ${sim.car.v.z}`);
+    assert.ok(sim.car.v.y > 8);
+    disposeSim(sim);
+  }
+  const centred = fresh();
+  run(centred, 60 * 3, idle({ throttle: 1 }));
+  selfBlast(centred);
+  stepSim(centred, idle());
+  assert.ok(Math.abs(centred.car.v.z) < 0.5 && centred.car.v.y > 8, 'in the middle of the track it is a straight hop');
+  disposeSim(centred);
+});
+
+test('no blasting once the run is over', () => {
+  const sim = fresh(flatTrack(4.5));
+  run(sim, 60 * 12, idle({ throttle: 1, steer: 1 }));
+  assert.equal(sim.state, 'dead');
+  assert.equal(selfBlast(sim), false);
+  disposeSim(sim);
 });

@@ -13,7 +13,7 @@ import { gunnersForChunk, eggsForChunk, obstaclesForChunk, EGG } from '../core/s
 import { newGunner, stepGunner } from '../core/enemy.js';
 import { newRocket, stepRocket } from '../core/rockets.js';
 import { mulberry32, deriveSeed } from '../core/rng.js';
-import { addScaled, sub, len, dist, dot, normalize, clamp, qFromBasis, finite3 } from '../core/vec.js';
+import { addScaled, sub, len, dist, dot, normalize, flat, clamp, qFromBasis, finite3, UP } from '../core/vec.js';
 import { createWorld, addChunk, removeChunk, castTrack, addObstacle } from './world.js';
 import { createVehicle } from './vehicle.js';
 
@@ -43,6 +43,7 @@ export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hoo
     near: null, landing: null, car: null,
     gravity: tuning.gravity,
     blasts: [], stuckFor: 0, movedAt: null, graceUntil: 0,
+    selfBlastAt: -Infinity,          // when the player last set off their own blast
     gunners: new Map(),              // chunk index -> gunners standing beside it
     eggs: new Map(),                 // chunk index -> eggs still waiting there
     obstacles: new Map(),            // chunk index -> solid blocks on the deck
@@ -54,7 +55,7 @@ export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hoo
     options: { freeBoost: false, pitchKeys: false, gunners: endless, eggs: endless, obstacles: endless, ...options },
     boost: newBoost(track.gateS === 0),
     counters: {
-      blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0, nearMisses: 0, eggs: 0,
+      blasts: 0, weakBlasts: 0, unstuck: 0, landings: 0, nearMisses: 0, eggs: 0, selfBlasts: 0,
       rocketsFired: 0, hits: 0,
       fullAirBlasts: 0, noFireShots: 0, behindShots: 0, earlyShots: 0,     // fairness: all must stay at zero
     },
@@ -145,6 +146,25 @@ export function blastBeside(sim, side, ahead = 0) {
   queueBlast(sim, addScaled(addScaled(addScaled(f.p, f.right, lateral), f.fwd, ahead), f.up, 0.2));
 }
 
+// The player's own blast: set off just below the buggy, on the side it has
+// strayed to, so it is thrown up and back toward the middle of the track.
+// Always full strength, even in mid-air, but it needs time to recharge.
+// Returns true if it went off.
+export function selfBlast(sim) {
+  const t = sim.tuning.selfBlast;
+  if (sim.state !== 'playing' || selfBlastCharge(sim) < 1) return false;
+  const off = sim.near.lateral;
+  const side = Math.abs(off) > t.centred ? Math.sign(off) : 0;
+  const p = addScaled(addScaled(sim.car.com, flat(sim.near.frame.right), side * t.side), UP, -t.below);
+  sim.blasts.push({ p, self: true });
+  sim.selfBlastAt = sim.time;
+  sim.counters.selfBlasts++;
+  return true;
+}
+
+// 0 just after the player's own blast, rising to 1 when it can be used again.
+export const selfBlastCharge = (sim) => clamp((sim.time - sim.selfBlastAt) / sim.tuning.selfBlast.cooldown, 0, 1);
+
 function castSegment(sim) {
   return (a, b) => {
     const d = sub(b, a);
@@ -224,8 +244,9 @@ export function stepSim(sim, intent) {
     const car = { com: sim.car.com, hitPoint: hit?.point, airborneFor: sim.car.airborneFor, groundedFor: sim.car.groundedFor };
     const t = { ...tuning.blast, latK: d?.latK ?? tuning.blast.latK, gravity: sim.gravity, airDrift: tuning.air.drift };
     const dv = blastDeltaV(blast, car, sim.near.frame, t);
-    events.push({ type: 'blast', p: blast.p, strength: dv?.strength ?? 0, rocket: blast.rocket ?? null });
+    events.push({ type: 'blast', p: blast.p, strength: dv?.strength ?? 0, rocket: blast.rocket ?? null, self: !!blast.self });
     if (!dv) {
+      if (blast.self) continue;
       if (dist(blast.p, car.hitPoint ?? car.com) < tuning.blast.radius * NEAR_MISS) {
         sim.counters.nearMisses++;
         sim.boost = creditBoost(sim.boost, tuning.boost.nearMiss);
@@ -237,7 +258,7 @@ export function stepSim(sim, intent) {
     sim.counters.blasts++;
     if (blast.rocket) sim.counters.hits++;
     if (dv.weakened) sim.counters.weakBlasts++;
-    else if (car.airborneFor > 0.15) sim.counters.fullAirBlasts++;
+    else if (car.airborneFor > 0.15 && !blast.self) sim.counters.fullAirBlasts++;      // the player's own blast is their choice
   }
   sim.blasts.length = 0;
 

@@ -17,6 +17,7 @@
   </div>
   <div id="tier" hidden></div>
   <div id="boost" hidden><div id="boostFill"></div><span id="boostLabel">BOOST</span></div>
+  <div id="blast" hidden><div id="blastFill"></div><span><b>B</b> BLAST</span></div>
   <div id="arrows"></div>
   <div id="banner" hidden></div>
   <div id="hint" hidden></div>
@@ -26,10 +27,17 @@
     <p class="tag">Climb. Get blown up. Land it.</p>
     <p class="stat">Best <b id="titleBest">0</b> m &nbsp;·&nbsp; Eggs <b id="titleEggs">0</b></p>
     <div id="garage"></div>
-    <p class="keys"><b>W A S D</b> drive &nbsp; <b>Shift / Space</b> boost, once you earn it &nbsp; <b>H</b> horn<br>
+    <p class="keys" id="keyList"><b>W A S D</b> drive &nbsp; <b>Shift / Space</b> boost, once you earn it &nbsp; <b>H</b> horn<br>
       In the air: <b>A / D</b> drift sideways &nbsp; <b>W</b> ease forward &nbsp; <b>S</b> air brake<br>
+      <b>B</b> blast yourself: a last-ditch kick back toward the track (recharges in 3 s)<br>
       <b>R</b> restart &nbsp; <b>P</b> pause &nbsp; <b>M</b> mute</p>
     <p class="go">Press <b>Enter</b> to drive</p>
+  </section>
+
+  <section id="pause" class="screen" hidden>
+    <h2>Paused</h2>
+    <p class="keys" id="pauseKeys"></p>
+    <p class="go">Press <b>P</b> to carry on &nbsp;·&nbsp; <b>R</b> to restart &nbsp;·&nbsp; <b>T</b> for the title</p>
   </section>
 
   <section id="results" class="screen" hidden>

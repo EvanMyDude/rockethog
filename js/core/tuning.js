@@ -85,6 +85,9 @@ export const TUNING = Object.freeze({
 
   unstuck: Object.freeze({ speed: 0.5, after: 1.5, hop: 1.4 }),
 
+  // The player's own blast (B): a last-ditch kick back toward the track.
+  selfBlast: Object.freeze({ cooldown: 3, side: 2.4, below: 0.9, centred: 0.4 }),
+
   gate: Object.freeze({ hillGrade: 1.05, hillLength: 62 }),   // the boost hill: too steep to climb without boost
 
   boost: Object.freeze({ drain: 0.26, drainAir: 0.52, refill: 0.07, nearMiss: 0.25, egg: 1 }),

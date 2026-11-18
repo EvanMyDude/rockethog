@@ -48,7 +48,7 @@ export function keyCommand(e) {
     case 'Escape': case 'KeyP': return 'pause';
     case 'KeyM': return 'mute';
     case 'KeyH': return 'horn';
-    case 'KeyB': return 'blast';          // dev only: set off a blast beside the buggy
+    case 'KeyB': return 'blast';          // the player's own blast: a last-ditch kick back toward the track
     case 'KeyV': return 'variant';        // dev only: switch the W / S air-control variant
     default: return null;
   }

@@ -67,12 +67,12 @@ test('eggs are the same for the same seed, and each sits within reach of the tra
   const again = [];
   for (let k = 0; k < 100; k++) again.push(...eggsForChunk(track, k, 8, TUNING, difficultyAt));
   assert.deepEqual(eggs, again);
-  assert.ok(eggs.length > 15 && eggs.length < 60, `${eggs.length} eggs in 4 km`);
+  assert.ok(eggs.length > 8 && eggs.length < 60, `${eggs.length} eggs in 4 km`);
   let overGap = 0;
   for (const egg of eggs) {
     const f = frameAt(track.frames, egg.s, track.ds);
     const off = sub(egg.p, f.p);
-    assert.ok(egg.s >= 120);
+    assert.ok(egg.s > track.gateS, 'only past the gate, where boost is unlocked');
     if (f.gap) { overGap++; assert.ok(off.y > 1 && off.y < 3 && Math.abs(dot(off, f.right)) < 0.5, 'in the arc of the jump'); }
     else {
       assert.ok(Math.abs(dot(off, f.right)) <= f.width / 2 - EGG.fromEdge + 0.01, 'over the deck, not past the edge');
@@ -80,6 +80,24 @@ test('eggs are the same for the same seed, and each sits within reach of the tra
     }
   }
   assert.ok(overGap >= 1, 'at least one egg hangs over a jump');
+});
+
+test('no egg appears before the gate, because an egg is a boost refill and boost is still locked', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const track = createEndlessTrack(seed, { tuning: TUNING }).ensure(700);
+    assert.equal(track.gateS, null, 'the gate is still ahead at 700 m');
+    for (let k = 0; k < 16; k++) assert.deepEqual(eggsForChunk(track, k, seed, TUNING, difficultyAt), [], `seed ${seed} chunk ${k}, gate not built yet`);
+    track.ensure(2600);
+    const eggs = [];
+    for (let k = 0; k < 60; k++) eggs.push(...eggsForChunk(track, k, seed, TUNING, difficultyAt));
+    assert.ok(eggs.length > 0, `seed ${seed} has eggs after the gate`);
+    for (const egg of eggs) assert.ok(egg.s > track.gateS, `seed ${seed}: egg at ${egg.s} m, gate at ${track.gateS} m`);
+  }
+  // A run that starts above the gate has boost from the first metre, so eggs may come early.
+  const high = createEndlessTrack(3, { tuning: TUNING, startHeight: 400 }).ensure(1500);
+  const early = [];
+  for (let k = 0; k < 30; k++) early.push(...eggsForChunk(high, k, 3, TUNING, difficultyAt));
+  assert.ok(early.some((egg) => egg.s < 900));
 });
 
 test('driving through an egg collects it once and fills the boost; an egg over a jump is collected by jumping', () => {

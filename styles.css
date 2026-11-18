@@ -36,6 +36,15 @@ canvas#stage { display: block; width: 100vw; height: 100vh; }
 #boost.empty #boostLabel { color: var(--ink); opacity: 0.6; }
 @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(95, 224, 255, 0.9); } to { box-shadow: 0 0 0 9px rgba(95, 224, 255, 0); } }
 
+#blast {
+  position: fixed; left: 16px; bottom: 48px; width: 96px; height: 20px; border-radius: 10px;
+  background: var(--shade); overflow: hidden; backdrop-filter: blur(6px); pointer-events: none; user-select: none;
+}
+#blastFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff8a3d, var(--accent)); transform-origin: left; }
+#blast span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; color: #3a1c06; white-space: nowrap; }
+#blast span b { color: #3a1c06; }
+#blast.cooling span, #blast.cooling span b { color: var(--ink); opacity: 0.7; }
+
 #arrows { position: fixed; inset: 0; }
 .arrow {
   position: absolute; width: 0; height: 0; margin: -14px 0 0 -11px;

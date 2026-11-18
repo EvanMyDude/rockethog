@@ -35,6 +35,7 @@ test('held keys become an intent; opposite keys cancel', () => {
 
 test('commands ignore browser chords and key repeat', () => {
   assert.equal(keyCommand({ code: 'KeyR' }), 'restart');
+  assert.equal(keyCommand({ code: 'KeyB' }), 'blast');
   assert.equal(keyCommand({ code: 'KeyR', metaKey: true }), null);
   assert.equal(keyCommand({ code: 'KeyP', repeat: true }), null);
   assert.ok(GAME_KEYS.has('Space') && GAME_KEYS.has('ArrowDown'));
