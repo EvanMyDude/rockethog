@@ -4,7 +4,7 @@
 
 import { buildChunk, chunkIndexAt } from '../core/chunks.js';
 import { frameAt, nearestOnTrack } from '../core/track.js';
-import { blastDeltaV } from '../core/blast.js';
+import { blastDeltaV, hangGravity, longestBlastFlight } from '../core/blast.js';
 import { predictLanding } from '../core/flight.js';
 import { newBoost, stepBoost, unlockBoost, creditBoost, canBoost } from '../core/boost.js';
 import { difficultyAt } from '../core/difficulty.js';
@@ -21,6 +21,7 @@ const RIDE_HEIGHT = 1.15;      // body centre above the deck when placed on the 
 export const QUIET_START = 3;  // seconds after the buggy first moves before anyone may aim
 export const QUIET_HOP = 2;    // and after a free hop back onto the wheels
 const NEAR_MISS = 1.8;         // a blast within this many radii, but out of range, is a near miss
+const HANG_SETTLE = 0.25;      // seconds after a blast before touching down ends its lighter gravity
 
 export function poseOnTrack(track, s, lift = RIDE_HEIGHT) {
   const f = frameAt(track.frames, s, track.ds);
@@ -42,6 +43,7 @@ export function createSim({ RAPIER, track, tuning, startS = 6, options = {}, hoo
     sCur: startS, sMax: startS,
     near: null, landing: null, car: null,
     gravity: tuning.gravity,
+    hanging: false,                  // a blast has the buggy airborne: it falls under lighter gravity
     blasts: [], stuckFor: 0, movedAt: null, graceUntil: 0,
     selfBlastAt: -Infinity,          // when the player last set off their own blast
     gunners: new Map(),              // chunk index -> gunners standing beside it
@@ -176,6 +178,9 @@ function castSegment(sim) {
 // The numbers in force where the buggy is now.
 export const difficultyNow = (sim) => (sim.difficulty ? sim.difficulty(sim.near.frame.p.y) : null);
 
+// Gravity on the buggy's flight right now: lighter while a blast has it airborne.
+export const flightGravity = (sim) => (sim.hanging ? hangGravity(sim.gravity, sim.tuning.blast) : sim.gravity);
+
 // True when the buggy is in the air and its current path misses the track.
 export const isFalling = (sim) => !!(sim.car.airborne && sim.landing && !sim.landing.hit);
 const lostBelow = (sim) => isFalling(sim) && sim.car.p.y < sim.near.frame.p.y - 2;
@@ -197,6 +202,7 @@ function stepGunners(sim, events, d, dt) {
     car: { s: sim.near.s, speed: Math.max(0, sim.car.speed) }, track, d, rand: sim.aimRand,
     topSpeed: sim.boost.unlocked || sim.options.freeBoost ? tuning.car.boostSpeed : tuning.car.topSpeed,
     airFollow: tuning.air.follow, quiet, director, now: sim.time,
+    blastFlight: longestBlastFlight(sim.gravity, tuning.blast), blastAlong: tuning.blast.peakAlong,
   };
   for (const group of sim.gunners.values()) {
     for (const g of group) {
@@ -255,6 +261,7 @@ export function stepSim(sim, intent) {
       continue;
     }
     vehicle.applyBlast(dv, sim.near.frame);
+    sim.hanging = true;
     sim.counters.blasts++;
     if (blast.rocket) sim.counters.hits++;
     if (dv.weakened) sim.counters.weakBlasts++;
@@ -269,6 +276,7 @@ export function stepSim(sim, intent) {
     landingUp: sim.landing?.hit ? sim.landing.normal : null,
     boostAllowed: sim.options.freeBoost || canBoost(sim.boost),
     pitchKeys: sim.options.pitchKeys,
+    lift: sim.hanging ? sim.gravity - flightGravity(sim) : 0,
   });
   vehicle.update(dt);
   world.step();
@@ -286,12 +294,15 @@ export function stepSim(sim, intent) {
     return events;
   }
   if (sim.movedAt === null && Math.abs(car.speed) > 1) sim.movedAt = sim.time;
+  // A blast flight ends on touching down, or once the buggy is lost below the track (it drops at full weight).
+  if (sim.hanging && car.sinceBlast > HANG_SETTLE && (car.wheelsDown >= 2 || car.touching)) sim.hanging = false;
   if (wasAirborne && !car.airborne) {
     sim.counters.landings++;
     events.push({ type: 'land', speed: len(car.v), upDot: car.upDot });
   }
   if (car.airborne) {
-    if (sim.tick % 2 === 0 || !sim.landing) sim.landing = predictLanding(car.com, car.v, sim.gravity, castSegment(sim));
+    if (sim.tick % 2 === 0 || !sim.landing) sim.landing = predictLanding(car.com, car.v, flightGravity(sim), castSegment(sim));
+    if (sim.hanging && lostBelow(sim)) sim.hanging = false;
   } else {
     sim.landing = null;
   }
@@ -336,6 +347,7 @@ export function stepSim(sim, intent) {
     let s = sim.near.s;
     for (let n = 0; n < 400 && frameAt(sim.track.frames, s, sim.track.ds).gap; n++) s += sim.track.ds;
     vehicle.reset(poseOnTrack(sim.track, s, RIDE_HEIGHT + tuning.unstuck.hop));
+    sim.hanging = false;
     sim.counters.unstuck++;
     sim.graceUntil = sim.time + QUIET_HOP;
     events.push({ type: 'unstuck', s });
@@ -379,6 +391,7 @@ export function teleport(sim, s, speed = 0) {
   sim.world.step();                              // new colliders become visible to the wheel rays
   settle(sim);
   sim.landing = null;
+  sim.hanging = false;
   sim.stuckFor = 0;
   sim.state = 'playing';
   refresh(sim);

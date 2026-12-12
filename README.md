@@ -57,6 +57,9 @@ The pause screen lists the same controls as the title screen.
   shot, and a ring on the track marks where it will land and how big the blast
   is, with an inner ring closing in as it arrives. Rockets you cannot see get
   an arrow at the screen edge. Speed up, slow down or steer to be elsewhere.
+- **A blast throws you high and you hang there.** While a blast has you in the
+  air the buggy falls at half weight: about 2 s aloft from a typical hit, nearly
+  3 s from a direct one or your own B.
 - **In the air, A / D move you.** A green ring shows where you will land; a red
   ring on the track means your path misses. The buggy levels itself after a
   short tumble.
@@ -68,6 +71,10 @@ The pause screen lists the same controls as the title screen.
   Each unlocks the next cosmetic for the tier it was found in, saved at once.
 - **Tiers:** Foothills, The Gate (60 m), Cloud Deck (180 m), Golden Hour
   (320 m), Aurora (500 m), Starfield (720 m), Orbit (1000 m), then "Beyond".
+- **Sound:** a soft rush of air and tyre hum that grows with speed, and a
+  looping tune that builds as things heat up: chords on a quiet climb, then a
+  bass line, drums and a lead as you climb higher, rockets are aimed at you,
+  or a blast has you in the air. M mutes everything.
 
 ## What to check by playing
 
@@ -78,7 +85,12 @@ The pause screen lists the same controls as the title screen.
 - [ ] Rockets feel dodgeable once you read the ring, and the rate feels right
       low down and hectic high up.
 - [ ] The boost hill makes its point without being annoying.
-- [ ] Sound levels (M mutes).
+- [ ] Blast airtime: long enough to enjoy, and the landing still readable.
+      To change it, see `blast.peakUp` (how high) and `blast.airGravity` (how
+      long it hangs) in `js/core/tuning.js`.
+- [ ] Sound: nobody has listened to the new driving sound or the tune yet.
+      Levels are in `sound` and `music` in `js/core/tuning.js`; the notes are
+      in `js/core/music.js` (M mutes).
 - [ ] The surprises higher up are worth the climb. `?tier=4`, `?tier=5` and
       `?tier=6` start you there.
 
@@ -103,6 +115,7 @@ Console, as `window.__rr`:
 | Call | Does |
 |---|---|
 | `state`, `perf`, `pieces`, `save` | Current run, timings, the track's pieces, the save |
+| `audio` | Audio context state, mute, the tune's smoothed intensity, whether a blast has the buggy hanging |
 | `tick(n)` | Run n physics steps and draw once (hidden tabs pause animation) |
 | `drive({ throttle, steer, boost }, n)` | Run n steps with a fixed input |
 | `blast(side, ahead)` | Blast `side` metres to the right of the buggy (negative is left) |

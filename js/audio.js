@@ -1,9 +1,16 @@
 // Every sound is made on the spot with Web Audio; there are no files. Browsers
 // keep audio silent until a key is pressed, so unlock() is called from the
 // first key press.
+//
+// Under everything: a rush of air and a tyre hum that grow with speed (no
+// motor note), a smooth roar while boosting, and the background tune.
 
-export function createAudio() {
-  let ctx = null, master = null, noise = null, engine = null, roar = null, muted = false;
+import { createMusic } from './music.js';
+
+// tuning: the whole TUNING (uses .sound and .music).
+export function createAudio(tuning) {
+  const snd = tuning.sound;
+  let ctx = null, master = null, noise = null, ride = null, music = null, muted = false;
 
   function unlock() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -11,36 +18,25 @@ export function createAudio() {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.5;
+    master.gain.value = muted ? 0 : snd.master;
     master.connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    // Engine: two slightly detuned saws through a low-pass filter.
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass'; filter.frequency.value = 500;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    filter.connect(gain); gain.connect(master);
-    const oscs = [0, 7].map((detune) => {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth'; o.detune.value = detune * 4; o.frequency.value = 50;
-      o.connect(filter); o.start();
-      return o;
-    });
-    engine = { oscs, filter, gain };
-
-    // Boost roar: looping noise through a band-pass filter.
-    const src = ctx.createBufferSource();
-    src.buffer = noise; src.loop = true;
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass'; band.frequency.value = 900; band.Q.value = 0.7;
-    const rg = ctx.createGain();
-    rg.gain.value = 0;
-    src.connect(band); band.connect(rg); rg.connect(master);
-    src.start();
-    roar = { gain: rg };
+    // Three loops of the same noise, each through its own filter: air rush,
+    // tyre hum and boost roar. Noise has no pitch, so nothing whines upward.
+    const loop = (type, hz, q, offset) => {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = noise; src.loop = true;
+      f.type = type; f.frequency.value = hz; f.Q.value = q;
+      g.gain.value = 0;
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(0, offset);
+      return { filter: f, gain: g };
+    };
+    ride = { rush: loop('bandpass', 500, 0.5, 0), hum: loop('lowpass', snd.humTone, 0.9, 0.33), roar: loop('lowpass', 650, 0.5, 0.66) };
+    music = createMusic(ctx, master, noise, tuning.music);
   }
 
   function tone(freq, dur, { type = 'sine', vol = 0.2, to = null, delay = 0 } = {}) {
@@ -80,15 +76,17 @@ export function createAudio() {
 
   return {
     unlock,
-    // speed 0..1 of top speed.
-    engine({ speed, throttle, boosting, airborne, on }) {
+    // Once a frame. speed: 0..1 of top speed (more when boosting); music: smoothed intensity 0..1.
+    update({ speed, boosting, airborne, on, music: intensity = 0 }) {
       if (!ctx) return;
       const t = ctx.currentTime;
-      const f = 46 + 120 * Math.min(1.5, speed) + (airborne ? 18 : 0);
-      for (const o of engine.oscs) o.frequency.setTargetAtTime(f, t, 0.08);
-      engine.filter.frequency.setTargetAtTime(420 + 1400 * speed, t, 0.1);
-      engine.gain.gain.setTargetAtTime(on ? 0.05 + 0.05 * Math.abs(throttle) : 0, t, 0.1);
-      roar.gain.gain.setTargetAtTime(on && boosting ? 0.28 : 0, t, 0.06);
+      const v = on ? Math.min(1.4, speed) : 0;
+      ride.rush.gain.gain.setTargetAtTime(snd.rush * v ** 1.5, t, 0.2);
+      ride.rush.filter.frequency.setTargetAtTime(500 + snd.rushOpen * Math.min(1, v), t, 0.3);
+      ride.hum.gain.gain.setTargetAtTime(airborne ? 0 : snd.hum * Math.min(1, v), t, airborne ? 0.08 : 0.15);
+      ride.roar.gain.gain.setTargetAtTime(on && boosting ? snd.boost : 0, t, snd.boostFade / 3);
+      music.setIntensity(intensity, t);
+      music.schedule();
     },
     launch() { burst(0.5, { vol: 0.2, from: 600, to: 3000 }); tone(180, 0.35, { type: 'sawtooth', vol: 0.08, to: 520 }); },
     warn() { tone(880, 0.07, { type: 'square', vol: 0.05 }); },
@@ -100,8 +98,9 @@ export function createAudio() {
     tier() { [523, 784, 659, 1047].forEach((f, i) => tone(f, 0.35, { type: 'sine', vol: 0.18, delay: i * 0.14 })); },
     fall() { tone(520, 1.1, { type: 'sawtooth', vol: 0.12, to: 70 }); },
     horn(kind = 'honk') { (HORNS[kind] ?? HORNS.honk)(); },
-    setMuted(on) { muted = on; if (master) master.gain.setTargetAtTime(on ? 0 : 0.5, ctx.currentTime, 0.02); },
+    setMuted(on) { muted = on; if (master) master.gain.setTargetAtTime(on ? 0 : snd.master, ctx.currentTime, 0.02); },
     get muted() { return muted; },
+    get state() { return ctx?.state ?? 'locked'; },
     pause(on) { if (ctx) (on ? ctx.suspend() : ctx.resume()); },
   };
 }

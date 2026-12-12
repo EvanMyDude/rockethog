@@ -55,6 +55,17 @@ test('no shot is planned onto a jump, a quiet stretch or a tight bend', () => {
   assert.ok(planShot(gunnerAt(gentle, 150), ctxFor(gentle)), 'a gentle bend is fair game');
 });
 
+test('no shot whose hit could throw the buggy into a gap or onto a hairpin before it comes down', () => {
+  const flight = { blastFlight: 2 * TUNING.blast.peakUp / (TUNING.gravity * TUNING.blast.airGravity), blastAlong: TUNING.blast.peakAlong };
+  const gap = straight([{ len: 200 }, { len: 8, gap: true }, { len: 400 }]);
+  assert.ok(planShot(gunnerAt(gap, 160), ctxFor(gap)), 'the gap is past where the buggy is when the rocket lands');
+  assert.equal(planShot(gunnerAt(gap, 160), ctxFor(gap, flight)), null, 'but a hit could carry it there');
+  const hairpin = straight([{ len: 200 }, { len: 40, curve: 1 / 12 }, { len: 400 }]);
+  assert.equal(planShot(gunnerAt(hairpin, 160), ctxFor(hairpin, flight)), null);
+  const bend = straight([{ len: 200 }, { len: 60, curve: 1 / 60 }, { len: 400 }]);
+  assert.ok(planShot(gunnerAt(bend, 160), ctxFor(bend, flight)), 'a bend the buggy can follow in the air is fair game');
+});
+
 test('a gunner too far from where the shot must land does not take it', () => {
   const track = straight();
   assert.equal(planShot(gunnerAt(track, 100 + ENGAGE.reach + 205), ctxFor(track)), null);

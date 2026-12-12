@@ -15,7 +15,8 @@ export const ENGAGE = Object.freeze({
 export const newGunner = (spawn, firstWait = 0) => ({ ...spawn, phase: 'idle', timer: firstWait, shot: null });
 
 // Picks where a shot started now would land, or null if no fair shot exists.
-//   ctx = { car: { s, speed }, track, d, rand, topSpeed, airFollow }
+//   ctx = { car: { s, speed }, track, d, rand, topSpeed, airFollow, blastFlight?, blastAlong? }
+//   blastFlight: the longest a hit keeps the buggy airborne, s; blastAlong: the most it pushes along the track, m/s
 export function planShot(g, ctx) {
   const { track, d, rand, car } = ctx;
   let flight = 1;
@@ -39,6 +40,14 @@ export function planShot(g, ctx) {
   for (let s = from; s <= to; s += 3) {
     const f = frameAt(track.frames, s, track.ds);
     if (f.noFire || f.gap || Math.abs(f.curve) > maxCurve) return null;
+  }
+  // And on to wherever a hit there could throw it before it comes down: no
+  // gap to fall into and no hairpin-tight bend. Gentler bends are left in:
+  // the free follow, air drift and the air brake are enough for those.
+  const landBy = to + (fastest + (ctx.blastAlong ?? 0)) * (ctx.blastFlight ?? 0);
+  for (let s = to + 3; s <= landBy; s += 3) {
+    const f = frameAt(track.frames, s, track.ds);
+    if (f.gap || Math.abs(f.curve) > ENGAGE.tightest) return null;
   }
   return shot;
 }

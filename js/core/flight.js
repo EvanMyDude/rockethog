@@ -10,9 +10,10 @@ export function launchSpeed(L, h, pitch, g) {
 }
 
 // Follows the current path with no input, in short straight segments, and
-// returns the first place it meets the track.
+// returns the first place it meets the track. maxTime covers the longest
+// blast flight (about 3 s) with room for a second kick in mid-air.
 //   castSegment(a, b) -> { point, normal } | null
-export function predictLanding(p, v, g, castSegment, { step = 1 / 30, maxTime = 3 } = {}) {
+export function predictLanding(p, v, g, castSegment, { step = 1 / 30, maxTime = 6 } = {}) {
   let a = { ...p };
   let vy = v.y;
   for (let t = 0; t < maxTime; t += step) {

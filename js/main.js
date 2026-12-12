@@ -25,6 +25,8 @@ import { createHud } from './ui/hud.js';
 import { createGarage } from './ui/garage.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
+import { musicIntensity, smoothIntensity } from './core/music.js';
+import { ramp } from './core/difficulty.js';
 import { loadSave, writeSave, recordRun, emptySave } from './save.js';
 
 const params = new URLSearchParams(location.search);
@@ -57,7 +59,8 @@ const buggy = createBuggy(TUNING);
 view.scene.add(buggy.group);
 const chase = createChaseCamera(view.camera, TUNING);
 const fx = createFx(view.scene);
-const audio = createAudio();
+const audio = createAudio(TUNING);
+let musicLevel = 0;                      // smoothed intensity of the background tune
 
 let save = fresh ? emptySave() : loadSave();
 const keep = () => { if (!fresh) writeSave(save); };
@@ -302,7 +305,9 @@ function draw(real, now) {
   }
   hud.tick(now);
   if (!live) input.intent();                           // keeps gamepad buttons heard on the title and results screens
-  audio.engine({ speed: Math.abs(car.speed) / TUNING.car.topSpeed, throttle: live ? input.intent().throttle : 0, boosting: car.boosting, airborne: car.airborne, on: live });
+  const tension = musicIntensity({ playing: live, ramp: ramp(near.frame.p.y), threats: sim.scheduled.size, hanging: sim.hanging }, TUNING.music);
+  if (run.phase !== 'paused') musicLevel = smoothIntensity(musicLevel, tension, real, TUNING.music);
+  audio.update({ speed: Math.abs(car.speed) / TUNING.car.topSpeed, boosting: car.boosting, airborne: car.airborne, on: live, music: musicLevel });
 
   view.render();
 }
@@ -338,6 +343,7 @@ window.__rr = {
       landing: sim.landing ? { hit: sim.landing.hit } : null, counters: { ...sim.counters },
     };
   },
+  get audio() { return { state: audio.state, muted: audio.muted, music: +musicLevel.toFixed(2), hanging: sim.hanging }; },
   get perf() { return { stepMs: +stepMs.toFixed(3), calls: view.renderer.info.render.calls, triangles: view.renderer.info.render.triangles, geometries: view.renderer.info.memory.geometries, chunks: sim.chunks.size }; },
   start() { if (run.phase !== 'playing') setPhase({ type: 'restart', seed }); return this.state; },
   // Browsers pause animation frames in hidden tabs: run n steps and draw once.

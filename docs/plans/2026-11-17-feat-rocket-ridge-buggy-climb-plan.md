@@ -63,6 +63,39 @@ From Evan's first playtest (2026-11-17):
   has its own small meter. It is not counted in the fairness counters.
 - **The pause screen lists the controls**, the same list as the title screen, and both list B.
 
+From Evan's second playtest (2026-12-12):
+
+- **About twice the airtime from a blast.** While a blast has the buggy airborne it falls at
+  half weight (`blast.airGravity` 0.5), and the upward kick falls off a little more gently
+  with distance (`blast.upFalloff` 0.8). A typical rocket hit now gives about 2.1 s in the
+  air and 6 m of height (was 0.9 s, 2 m); a direct hit 2.9 s and 12 m (was 1.4 s, 5.5 m);
+  the player's own blast 2.8 s (was 1.3 s). Jumps, the generator and Orbit's low gravity
+  are untouched: the hang applies only after a blast, and ends on touchdown or once the
+  buggy is lost below the track.
+- **The sideways push is unchanged in metres per second.** Its cap is still worked out from
+  the flight time under full gravity, so all of the extra hang is time to correct, not
+  extra sideways throw. Capping it on the real, longer flight doubled the push and needed
+  near-perfect steering on the 4.5 m track.
+- **Gunners now check where a hit could land the buggy**, not only where it is when the
+  rocket lands: no gap, and no bend tighter than 20 m radius, out to the longest blast flight
+  at the fastest the buggy could be going. Checking every bend the free follow cannot take
+  over that stretch would have cut the rockets to a third, so gentler bends are left to air
+  drift and the air brake. Starfield and Orbit fire about 40% fewer rockets than before
+  (9 to 10 a minute, was 15 to 17).
+- **The landing ring looks up to 6 s ahead** (was 3 s) and uses the lighter gravity.
+- **The engine note is gone.** Driving is now a rush of air and a tyre hum made from
+  filtered noise, about 10 dB quieter than the old engine; boost is a smoother, lower roar.
+- **A background tune** (js/core/music.js for the notes and rules, js/music.js plays it): one
+  original 8-bar loop at 116 BPM in four layers, chords always, then bass, drums and a lead,
+  faded in by one smoothed intensity built from the height's difficulty, rockets aimed or
+  flying, and a blast having the buggy in the air. Not yet listened to by a person.
+
+94 automated tests pass. From `npm run tune -- --n 6`: unfair shots zero at every tier; the
+drift-cancelling autopilot saves every blast on a straight at all three settings while
+hands-off saves 22%, 0% and 0% (was 82%, 32%, 8%: twice the flight carries twice as far
+with no steering); in whole runs the drift-cancelling autopilot lasts the full 240 s from
+every tier against 20 to 53 s hands-off.
+
 ## What gets built
 
 ### The run

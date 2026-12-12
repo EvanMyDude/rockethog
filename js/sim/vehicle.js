@@ -61,7 +61,7 @@ export function createVehicle(RAPIER, world, pose, tuning) {
 
   // Sets wheel forces and, in the air, pushes and levels the body. Call once
   // per step, before update().
-  //   ctx = { frame, landingUp, boostAllowed, pitchKeys }
+  //   ctx = { frame, landingUp, boostAllowed, pitchKeys, lift }   lift: upward m/s² that offsets part of gravity
   function apply(intent, dt, ctx) {
     const v = body.linvel();
     const { fwd, up, right } = axes();
@@ -128,6 +128,9 @@ export function createVehicle(RAPIER, world, pose, tuning) {
       if (spin > air.maxSpin) w2 = scale(w2, air.maxSpin / spin);
       body.setAngvel(w2, true);
     }
+
+    // While a blast has it airborne the buggy is lighter, so it hangs longer.
+    if (ctx.lift) body.applyImpulse(scale(UP, ctx.lift * c.mass * dt), true);
 
     const sp = len(v);
     if (sp > c.hardCap) body.setLinvel(scale(v, c.hardCap / sp), true);

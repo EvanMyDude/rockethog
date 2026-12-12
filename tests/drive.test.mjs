@@ -79,6 +79,25 @@ test('a blast beside the buggy lifts all four wheels and it lands upright', () =
   disposeSim(sim);
 });
 
+test('a blast keeps the buggy hanging about twice as long as before, then full gravity is back', () => {
+  const sim = fresh();
+  run(sim, 60 * 4, idle({ throttle: 1 }));
+  const rest = sim.car.p.y;
+  blastBeside(sim, -3);
+  let air = 0, peak = 0, landed = false;
+  for (let i = 0; i < 60 * 6 && !landed; i++) {
+    landed = stepSim(sim, idle()).some((e) => e.type === 'land') && i > 30;
+    if (sim.car.airborne) air++;
+    peak = Math.max(peak, sim.car.p.y - rest);
+  }
+  assert.ok(landed);
+  assert.ok(air / 60 > 1.6 && air / 60 < 3.2, `air time ${air / 60} s`);
+  assert.ok(peak < 9, `peak ${peak} m`);
+  run(sim, 30, idle());
+  assert.equal(sim.hanging, false, 'touching down ends the hang');
+  disposeSim(sim);
+});
+
 test('a second blast in mid-air is much weaker than the first', () => {
   const sim = fresh();
   run(sim, 60 * 3, idle({ throttle: 1 }));

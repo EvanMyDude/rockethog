@@ -74,7 +74,11 @@ export const TUNING = Object.freeze({
 
   blast: Object.freeze({
     radius: 9,
-    peakUp: 16,
+    // Airtime of a hit is about 2 x peakUp x falloff / (gravity x airGravity).
+    // These two are the knobs: peakUp sets how high, airGravity how long it hangs.
+    peakUp: 16,               // upward kick of a direct hit, m/s
+    airGravity: 0.5,          // share of normal gravity while a blast has the buggy airborne (1 = no extra hang)
+    upFalloff: 0.8,           // shape of the upward kick with distance: 1 is linear, below 1 keeps glancing hits launching
     peakAlong: 5,
     peakLat: 8,
     peakSpin: 5,
@@ -91,6 +95,35 @@ export const TUNING = Object.freeze({
   gate: Object.freeze({ hillGrade: 1.05, hillLength: 62 }),   // the boost hill: too steep to climb without boost
 
   boost: Object.freeze({ drain: 0.26, drainAir: 0.52, refill: 0.07, nearMiss: 0.25, egg: 1 }),
+
+  // Driving sound: a rush of air and a tyre hum that grow with speed, no motor note.
+  sound: Object.freeze({
+    master: 0.5,
+    rush: 0.07,               // air rush at top speed
+    rushOpen: 1600,           // how far the rush's filter opens at top speed, Hz above its resting 500
+    hum: 0.12,                // tyre hum at top speed, on the ground only...
+    humTone: 220,             // ...a low rumble of noise below this, Hz (no pitch, so no whine)
+    boost: 0.3,               // boost: a smooth low roar
+    boostFade: 0.25,          // seconds to swell in and fade out
+  }),
+
+  // Background tune (js/core/music.js has the notes). Intensity 0 to 1 fades its layers.
+  music: Object.freeze({
+    volume: 0.32,             // whole tune, under the master volume
+    base: 0.1,                // intensity during a quiet run
+    height: 0.45,             // added at the hardest heights (scaled by difficulty's ramp)
+    threat: 0.3,              // added while rockets are aimed or flying...
+    threatsFull: 2,           // ...in full from this many at once
+    hang: 0.35,               // added while a blast has the buggy in the air
+    rise: 0.6,                // seconds to swell
+    fall: 4,                  // seconds to settle back
+    bedFloor: 0.7,            // the chords' level at zero intensity
+    bands: Object.freeze({    // intensity over which each layer fades in
+      pulse: Object.freeze([0.18, 0.4]),
+      drums: Object.freeze([0.4, 0.6]),
+      lead: Object.freeze([0.68, 0.85]),
+    }),
+  }),
 
   camera: Object.freeze({
     back: 9.5, up: 4.2, lookAhead: 8, airBack: 5, airUp: 3.5,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mulberry32, deriveSeed } from '../js/core/rng.js';
 import { qFromBasis, qRotate, cross, normalize, dot } from '../js/core/vec.js';
 import { intentFrom, keyCommand, padIntent, mergeIntent, NO_INTENT, GAME_KEYS } from '../js/core/intent.js';
-import { blastDeltaV } from '../js/core/blast.js';
+import { blastDeltaV, hangGravity, longestBlastFlight } from '../js/core/blast.js';
 import { launchSpeed, predictLanding } from '../js/core/flight.js';
 import { TUNING } from '../js/core/tuning.js';
 import { loadSave, writeSave, recordRun, emptySave, SAVE_KEY } from '../js/save.js';
@@ -72,6 +72,23 @@ test('a hit while airborne or just landed is a quarter strength', () => {
   near(justDown.up, full.up * TUNING.blast.chainScale, 1e-9);
 });
 
+test('a blast flight falls under lighter gravity, and the sideways cap ignores the extra hang', () => {
+  const g = hangGravity(TUNING.gravity, TUNING.blast);
+  assert.ok(g < TUNING.gravity && g > 0);
+  near(longestBlastFlight(TUNING.gravity, TUNING.blast), (2 * TUNING.blast.peakUp) / g);
+  // Swapping the hang off changes the time aloft but not the sideways push.
+  const dv = blastDeltaV({ p: { x: 0, y: 1, z: -1 } }, settled, flatFrame, blastT);
+  const noHang = blastDeltaV({ p: { x: 0, y: 1, z: -1 } }, settled, flatFrame, { ...blastT, airGravity: 1 });
+  near(dv.lat, noHang.lat);
+  near(dv.up, noHang.up);
+});
+
+test('a glancing hit still launches: the upward kick falls off more gently than linear', () => {
+  const at = (z) => blastDeltaV({ p: { x: 0, y: 0, z } }, settled, flatFrame, blastT).up;
+  const linear = (z) => blastDeltaV({ p: { x: 0, y: 0, z } }, settled, flatFrame, { ...blastT, upFalloff: 1 }).up;
+  assert.ok(at(-6) >= linear(-6));
+});
+
 test('launchSpeed agrees with a stepped flight', () => {
   const g = 20, L = 8, h = 0.5, pitch = 0.2;
   const v = launchSpeed(L, h, pitch, g);
@@ -86,6 +103,9 @@ test('predictLanding finds where a thrown point meets flat ground, and reports a
   assert.ok(hit.hit);
   near(hit.point.x, 10, 0.2);                 // range = 2 vx vy / g
   assert.equal(predictLanding({ x: 0, y: 5, z: 0 }, { x: 1, y: 0, z: 0 }, 20, () => null).hit, false);
+  // The longest blast flights last about 3 s; a 4 s flight must still find the ground.
+  const long = predictLanding({ x: 0, y: 0.001, z: 0 }, { x: 10, y: 20, z: 0 }, 10, ground);
+  assert.ok(long.hit && long.time > 3.5, `found at ${long.time} s`);
 });
 
 function fakeStorage(initial = {}) {
